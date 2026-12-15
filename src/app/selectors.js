@@ -2,7 +2,7 @@ import { hotelLevels, suppliers } from "../data/inventory.js";
 
 export const initialFilters = {
   spaces: { query: "", floor: "all", type: "all" },
-  catalogue: { query: "", floor: "all", kind: "all", category: "all" },
+  catalogue: { query: "", floor: "all", kind: "all", category: "all", sheet: "all", unplaced: false },
   issues: { query: "", status: "active" },
   history: { query: "", reason: "all", mode: "changes" },
 };
@@ -34,8 +34,12 @@ export const dateLabel = (date) =>
 
 // Search uses the same product fields in the header and catalogue.
 export function productMatches(product, query) {
-  const supplier = suppliers.find((item) => item.id === product.supplierId);
-  return `${product.name} ${product.code} ${product.colour || ""} ${supplier?.name || ""}`
-    .toLowerCase()
-    .includes(query.trim().toLowerCase());
+  const search = [product, ...(product.components || [])].flatMap((p) => [
+    p.name, p.code, p.colour, p.finish, p.description, p.dimensions,
+    suppliers.find((s) => s.id === p.supplierId)?.name,
+  ]);
+  for (const source of product.sources || []) search.push(source.sheet, source.code);
+  const normalise = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/van oost/g, "vanoost");
+  const text = normalise(search.join(" "));
+  return normalise(query.trim()).split(/\s+/).every((word) => text.includes(word));
 }

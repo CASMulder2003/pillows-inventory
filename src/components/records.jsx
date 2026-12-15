@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { productById, spaceById } from "../data/inventory.js";
 import { Menu } from "./Menu.jsx";
-import { Button, Table, Empty, Status } from "../components/ui.jsx";
+import { Button, Field, Table, Empty, Status } from "../components/ui.jsx";
 import { PhotoGallery, ProductThumb } from "../media/Media.jsx";
-import { dateLabel } from "../app/selectors.js";
+import { dateLabel, productMatches } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 
 // Shared record displays keep item names, issue actions and history consistent across screens.
@@ -17,13 +18,46 @@ export function ProductRecord({ id, onOpen, subtitle = true }) {
         </Button>
         {subtitle && (
           <small>
-            {p.code} · {p.kind === "finish" ? p.colour : p.category}
+            {[p.code, p.kind === "finish" ? p.colour || p.finish : p.category,
+              p.kind === "object" && p.colour?.length <= 36 && p.colour,
+            ].filter(Boolean).join(" · ")}
           </small>
         )}
       </div>
     </div>
   );
 }
+// Retain the native mobile picker. Filtering never silently changes the selected model.
+export function ProductPicker({ choices, title, label, value, onChange, originalId }) {
+  const [query, setQuery] = useState("");
+  const matches = query ? choices.filter((p) => productMatches(p, query)) : choices;
+  const selected = matches.some((p) => p.id === value);
+  return (
+    <>
+      {choices.length > 12 && (
+        <Field label={`Search ${title.toLowerCase()}`}>
+          <input type="search" value={query} placeholder="Name, reference, colour or supplier"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+        </Field>
+      )}
+      <Field label={title}>
+        <select aria-label={label} required value={selected ? value : ""}
+          onChange={(e) => { onChange(e.target.value); setQuery(""); }}>
+          {!selected && <option value="" disabled>{matches.length ? "Choose a specification" : "No matches"}</option>}
+          {matches.map((p) => (
+            <option key={p.id} value={p.id}>
+              {[p.id === originalId && "Same model", p.name, p.code,
+                p.kind === "finish" && p.colour, p.kind === "finish" && p.finish,
+              ].filter(Boolean).join(" · ")}
+            </option>
+          ))}
+        </select>
+      </Field>
+    </>
+  );
+}
+
 export function IssueCard({ issue: i }) {
   const { data, labelSpace, openForm, openProduct, openSpace } = useWorkspace();
   const s = spaceById(data, i.spaceId);
@@ -167,8 +201,18 @@ export function ScopeSummary() {
 
 // Every inventory row uses the same actions and opens a review form before saving.
 export function InventoryActions({ productId, spaceIds }) {
-  const { openForm } = useWorkspace();
+  const { data, openForm, commit } = useWorkspace();
   const product = productById(productId);
+  const space = spaceIds.length === 1 && spaceById(data, spaceIds[0]);
+  if (space && space.items[productId] === null) {
+    return <Menu label={`Review ${product.name}`} trigger="Review" className="pw-inventory-menu"
+      items={[
+        { id: "count", label: "Record quantity", description: "Confirm how many are in this space",
+          onSelect: () => openForm("add", { productId, spaceIds }) },
+        { id: "dismiss", label: "Not here", description: "Remove this suggestion from this space",
+          onSelect: () => commit({ action: "dismiss", productId, spaceIds }) },
+      ]} />;
+  }
   const actions = [
     ["report", "Report an issue", "Record damage or a fault"],
     ...(product.kind === "object" ? [

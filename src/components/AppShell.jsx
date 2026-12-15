@@ -1,7 +1,7 @@
 import { productMatches } from "../app/selectors.js";
 import { HotelSelector } from "./HotelSelector.jsx";
 import { AccountMenu } from "../components/Account.jsx";
-import { products } from "../data/inventory.js";
+import { ReviewFiles } from "./ReviewFiles.jsx";
 import { Button, Icon } from "../components/ui.jsx";
 import { levelName, names } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
@@ -10,6 +10,7 @@ import { useWorkspace } from "../app/WorkspaceContext.jsx";
 export function AppShell({ children }) {
   const {
     accent,
+    catalogueProducts, review,
     active,
     allowedHotels,
     back,
@@ -35,13 +36,13 @@ export function AppShell({ children }) {
   } = useWorkspace();
   const q = globalQuery.trim().toLowerCase(),
     searchSpaces = q
-      ? hotelSpaces.filter((s) => s.name.toLowerCase().includes(q)).slice(0, 4)
+      ? hotelSpaces.filter((s) => [s.name, s.interiorSheet].some((text) => text?.toLowerCase().includes(q))).slice(0, 4)
       : [],
     searchProducts = q
-      ? products
+      ? catalogueProducts
           .filter(
             (p) =>
-              totals.some((row) => row.productId === p.id) &&
+              (p.hotelId || totals.some((row) => row.productId === p.id)) &&
               productMatches(p, q),
           )
           .slice(0, 4)
@@ -164,6 +165,7 @@ export function AppShell({ children }) {
         {notice && (
           <div className="pw-notice" role="status">
             <span>{notice}</span>
+            {review && <ReviewFiles compact />}
             <Button onClick={() => setNotice("")}>Dismiss</Button>
           </div>
         )}
@@ -173,7 +175,7 @@ export function AppShell({ children }) {
         <span>Pillows · Property catalogue</span>
         <details className="pw-preview-details">
           <summary>About this preview</summary>
-          <p>Amsterdam uses the supplied floor plans. Other hotel maps and all inventory are illustrative. Changes and photos stay in this session.</p>
+          <p>{review ? "Amsterdam uses the interior list. Placements need checking. Save a copy in Settings to keep your Amsterdam edits. Other hotels use illustrative data." : "Amsterdam uses the supplied floor plans. Other hotel maps and all inventory are illustrative. Changes and photos stay in this session."}</p>
         </details>
       </footer>
     </div>

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { products, productById, spaceById } from "../data/inventory.js";
-import { Button, Field, Select, Heading } from "../components/ui.jsx";
+import { productsForHotel, productById, spaceById } from "../data/inventory.js";
+import { ProductPicker } from "../components/records.jsx";
+import { Button, Field, Heading } from "../components/ui.jsx";
 import { PhotoEditor } from "../media/Media.jsx";
 import { levelName } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
@@ -10,8 +11,9 @@ export function FinishForm() {
   const { back, commit, data, route } = useWorkspace();
   const space = spaceById(data, route.spaceId),
     finish = space.finishes.find((f) => f.id === route.finishId),
-    adding = !route.finishId;
-  const [productId, setProduct] = useState(finish?.productId || products.find((p) => p.kind === "finish").id),
+    adding = !route.finishId,
+    choices = productsForHotel(space.hotelId).filter((p) => p.kind === "finish");
+  const [productId, setProduct] = useState(finish?.productId || ("interiorSheet" in space ? "" : choices[0]?.id)),
     [surface, setSurface] = useState(finish?.surface || ""),
     [area, setArea] = useState(finish?.area ?? ""),
     [note, setNote] = useState(""),
@@ -40,7 +42,7 @@ export function FinishForm() {
     <>
       {
         <Heading
-          title={adding ? "Add paint / finish" : `Edit ${finish.surface.toLowerCase()}`}
+          title={adding ? "Add paint / finish" : `${finish.provisional ? "Review" : "Edit"} ${finish.surface.toLowerCase()}`}
           subtitle={`${space.name} · ${levelName(space.hotelId, space.floor)}`}
         />
       }
@@ -57,16 +59,8 @@ export function FinishForm() {
             />
           </Field>
         )}
-        <Field label="Paint / finish specification">
-          <Select
-            label="Applied paint"
-            value={productId}
-            onChange={setProduct}
-            options={products
-              .filter((p) => p.kind === "finish")
-              .map((p) => [p.id, `${p.name} · ${p.colour} · ${p.finish}`])}
-          />
-        </Field>
+        <ProductPicker title="Paint / finish specification" label="Applied paint"
+          choices={choices} value={productId} onChange={setProduct} />
         <Field label="Recorded surface area (m², optional)">
           <input
             aria-label="Surface area"
@@ -96,13 +90,15 @@ export function FinishForm() {
             {space.name}{surface.trim() ? ` · ${surface.trim()}` : ""}
           </h3>
           <p>
-            {old && old.id !== productId ? `${old.name} → ` : ""}{chosen.name}
+            {old && old.id !== productId ? `${old.name} → ` : ""}{[chosen?.name, chosen?.colour].filter(Boolean).join(" · ") || "Choose a finish."}
           </p>
           <p>{area === "" ? "Area not recorded" : `${area} m²`}</p>
           <small>
             {adding
               ? "Adds this surface to the space. Existing surfaces stay unchanged."
-              : "Updates this surface only. The previous specification stays in history."}
+              : finish.provisional
+                ? "Confirms the selected finish for this surface. Leave the area blank if it is unknown."
+                : "Updates this surface only. The previous specification stays in history."}
           </small>
         </div>
         {error && (
@@ -112,7 +108,7 @@ export function FinishForm() {
         )}
         <div className="pw-actions">
           <Button primary type="submit" disabled={photoBusy}>
-            {adding ? "Add finish" : "Save finish"}
+            {adding ? "Add finish" : finish.provisional ? "Confirm finish" : "Save finish"}
           </Button>
           <Button onClick={back}>Cancel</Button>
         </div>

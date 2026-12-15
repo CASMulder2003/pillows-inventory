@@ -1,5 +1,6 @@
 // Shared inventory rules. React components call these functions; no browser state lives here.
-import { products, DEMO_DATE } from "./fixtures.js";
+import { products, productsForHotel, loadCatalogue, createInitialData, DEMO_DATE } from "./fixtures.js";
+import { interior, readInterior } from "./interior.js";
 
 // Keep one public model import for screens, while separating sample data from rules.
 export {
@@ -7,12 +8,35 @@ export {
   hotelLevels,
   suppliers,
   products,
+  productsForHotel,
   createInitialData,
 } from "./fixtures.js";
 
 export const productById = (id) => products.find((p) => p.id === id);
+// Rebuild edits through the same inventory rules. A failed import must leave
+// the open catalogue intact, including its product and supplier lookups.
+export function openInterior(text) {
+  const previous = interior;
+  const pack = readInterior(text);
+  try {
+    loadCatalogue(pack);
+    const data = pack.changes.reduce((data, change) => {
+      if (!change.date?.match(/^\d{4}-\d{2}-\d{2}$/) ||
+        !change.spaceIds?.every((id) => id.startsWith("ams-")) ||
+        (change.issueId && !data.issues.some((i) => i.id === change.issueId && i.spaceId.startsWith("ams-"))))
+        throw new Error("Invalid inventory change.");
+      return applyChange(data, change);
+    }, createInitialData());
+    return { data, pack };
+  } catch (error) {
+    loadCatalogue(previous);
+    throw error;
+  }
+}
 export const spaceById = (data, id) => data.spaces.find((s) => s.id === id);
-const date = DEMO_DATE;
+export const hotelDate = () => new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit",
+}).format(new Date());
 const copy = (value) => structuredClone(value);
 // An ordered replacement is still outstanding until the issue is resolved.
 export const isActiveIssue = (issue) => issue.status !== "Resolved";
@@ -23,7 +47,11 @@ const fail = (message) => {
   throw new Error(message);
 };
 const integer = (value) => Number.isInteger(value) && value > 0;
-const nextId = (rows, prefix) => `${prefix}-${rows.length + 1}`;
+function nextId(rows, prefix) {
+  let number = rows.length + 1;
+  while (rows.some((row) => row.id === `${prefix}-${number}`)) number++;
+  return `${prefix}-${number}`;
+}
 const pendingQty = (data, spaceId, productId, exceptId) =>
   data.issues
     .filter(
@@ -37,7 +65,7 @@ const pendingQty = (data, spaceId, productId, exceptId) =>
 const used = (space, product) =>
   product.kind === "finish"
     ? space.finishes.some((f) => f.productId === product.id)
-    : (space.items[product.id] || 0) > 0;
+    : space.items[product.id] === null || space.items[product.id] > 0;
 
 // Intersect hotel, floor and selected-room filters; never broaden a selected scope.
 export function getScope(data, hotelId, floor = "all", selectedIds = []) {
@@ -70,6 +98,8 @@ export function aggregate(data, spaceIds) {
           ? locations.reduce((n, s) => n + (s.items[product.id] || 0), 0)
           : null,
       spaceIds: locations.map((s) => s.id),
+      uncounted: locations.filter((s) => s.items[product.id] === null).length,
+      provisional: applications.filter((f) => f.provisional).length,
       applications: applications.length,
       area:
         product.kind === "finish" &&
@@ -83,6 +113,18 @@ export function aggregate(data, spaceIds) {
     });
   }
   return rows;
+}
+
+// Show the whole source list only at hotel level. Floor and selection filters
+// must never pull in items for which no location is known.
+export function catalogueRows(data, ids, catalogue, showUnplaced) {
+  const rows = aggregate(data, ids);
+  if (!showUnplaced) return rows;
+  const byId = new Map(rows.map((r) => [r.productId, r]));
+  return catalogue.flatMap((p) => byId.get(p.id) || (p.hotelId ? {
+    productId: p.id, kind: p.kind, spaceIds: [], quantity: null, applications: 0,
+    provisional: 0, uncounted: 0, area: null, issueCount: 0,
+  } : []));
 }
 
 // Validate every affected space before changing a cloned snapshot. Callers can
@@ -105,6 +147,7 @@ export function applyChange(data, request) {
     "resolve",
     "finish",
     "finish-add",
+    "dismiss",
   ];
   if (!supported.includes(action)) fail("Choose a supported action.");
   if (
@@ -130,6 +173,24 @@ export function applyChange(data, request) {
   if (!ids.length) fail("Choose at least one space.");
   const targets = ids.map((id) => spaceById(data, id));
   if (targets.some((s) => !s)) fail("A selected space no longer exists.");
+  const permitted = (item) => targets.every((s) => productsForHotel(s.hotelId).includes(item));
+  if (!permitted(product)) fail("This item belongs to a different hotel.");
+  const date = product.hotelId ? (request.date || hotelDate()) : DEMO_DATE;
+  if (action === "dismiss") {
+    const [s] = targets;
+    const match = s.finishes.find((f) => f.id === request.finishId && f.productId === product.id);
+    if (targets.length !== 1 || (product.kind === "object" ? s.items[product.id] !== null : !match?.provisional))
+      fail("Only an unconfirmed suggestion can be dismissed.");
+    if (data.issues.some((i) => i.spaceId === s.id && i.productId === product.id && isActiveIssue(i)))
+      fail("Resolve the open issue first.");
+    const result = copy(data), updated = spaceById(result, s.id);
+    if (match) updated.finishes = updated.finishes.filter((f) => f.id !== match.id);
+    else delete updated.items[product.id];
+    result.history.unshift({ id: nextId(result.history, "change"), spaceId: s.id,
+      productId: product.id, type: "Suggestion dismissed", date, reason: "Inventory update",
+      actor: "Hotel team", note: "Not present in this space.", qty: null });
+    return result;
+  }
   if (action === "finish" || action === "finish-add") {
     const adding = action === "finish-add";
     if (!Array.isArray(request.spaceIds) || request.spaceIds.length !== 1)
@@ -181,6 +242,7 @@ export function applyChange(data, request) {
       const updated = finishes.find((f) => f.id === finishId);
       updated.productId = product.id;
       updated.area = area;
+      delete updated.provisional;
     }
     result.history.unshift({
       id: nextId(result.history, "change"),
@@ -194,12 +256,12 @@ export function applyChange(data, request) {
       previousArea: applied?.area ?? null,
       area,
       qty: null,
-      type: adding ? "Finish added" : "Finish updated",
+      type: adding ? "Finish added" : applied.provisional ? "Finish confirmed" : "Finish updated",
       reason: reason || (adding ? "Inventory update" : "Finish specification update"),
       note: note.trim(),
       photoIds: [...photoIds],
       date,
-      actor: "Demo user",
+      actor: product.hotelId ? "Hotel team" : "Demo user",
     });
     return result;
   }
@@ -249,7 +311,7 @@ export function applyChange(data, request) {
     fail("Choose an outcome appropriate to this item.");
   const replacement = productById(replacementId || product.id);
   const replacing = action === "replace" || outcome === "Replaced";
-  if (replacing && (!replacement || replacement.kind !== "object"))
+  if (replacing && (!replacement || replacement.kind !== "object" || !permitted(replacement)))
     fail("Choose an object as the replacement.");
   // A like-for-like replacement changes history, not the installed unit total.
   const reduces =
@@ -286,14 +348,16 @@ export function applyChange(data, request) {
       note: note.trim() || linked?.note || "",
       photoIds: [...photoIds],
       date,
-      actor: "Demo user",
+      actor: product.hotelId ? "Hotel team" : "Demo user",
       ...extra,
     });
   for (const original of targets) {
     const s = spaceById(result, original.id);
     if (action === "report") {
       result.issues.push({
-        id: nextId(result.issues, "issue"),
+        id: product.hotelId
+          ? nextId(result.issues.filter((i) => i.spaceId.startsWith("ams-")), "ams-issue")
+          : nextId(result.issues, "issue"),
         spaceId: s.id,
         productId: product.id,
         qty,
@@ -322,7 +386,7 @@ export function applyChange(data, request) {
       log(
         s,
         outcome ||
-          { replace: "Replaced", add: "Added", remove: "Removed" }[action],
+          { replace: "Replaced", add: original.items[product.id] === null ? "Quantity recorded" : "Added", remove: "Removed" }[action],
         replacing ? { replacementId: replacement.id } : {},
       );
     }

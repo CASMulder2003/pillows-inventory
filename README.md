@@ -35,11 +35,13 @@ Corridors, stairs, lifts and labelled service spaces follow the drawings. Unlabe
 
 The hotel team should confirm current boundaries, uses and operational names against the supplied drawing revisions. Other hotels still use illustrative layouts.
 
-## Demonstration data
+## Amsterdam inventory review
 
-Amsterdam's spaces are drawing-based, but products, suppliers, equipment quantities, paint assignments, issues, history and photos remain examples. The interior inventory has not been imported. Drawing floor area is stored separately from painted wall area and must never be substituted for it.
+The public demo opens with sample data. Open a prepared Amsterdam review in Account → Settings → Open inventory file. A portable review HTML file also opens directly in a browser. The reader accepts the embedded JSON or a saved JSON copy, never executes imported HTML and does not upload the file. The Excel workbook requires separate, private preparation.
 
-Edits and added photos are session-only demonstration data, not shared hotel records. Appearance preferences are stored on the device. Account scopes and logout demonstrate the intended interface; Django authentication, server-enforced permissions and persistent storage are not implemented.
+An Amsterdam file replaces the sample catalogue, counts, issues and history for that hotel. A suggested object has a null quantity until counted. A provisional finish needs confirmation. Drawing area is separate from painted surface area. The whole hotel catalogue includes unplaced specifications. Floor and selection totals include only linked records. Use the Interior list filter to see source groups and open a specification for its worksheet row references.
+
+Use **Save a copy** on Overview or Settings before reloading or closing. The standalone app saves another HTML file. The hosted app saves JSON for reopening in Settings. A copy contains private data, photos and an edit history. Store it separately from this public repository and share it only with authorised reviewers. Changes in separate copies do not sync. Appearance preferences are device-local. Account scopes and logout are demonstrations.
 
 ## Code organisation
 
@@ -81,5 +83,4 @@ To undo a published change, revert its commit and push the revert; avoid force
 pushing. The repository and demo are public. Do not add original architectural
 PDFs, interior schedules, personal details or real supplier contact information.
 
-The static demo has no shared database or real account authentication. Its
-changes and uploaded photos last only for the current browser session.
+The static demo has no shared database or real account authentication. Only explicit review exports retain changes and photos after the tab closes.

@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { openInterior } from "./data/inventory.js";
+import { loadCatalogue } from "./data/fixtures.js";
 import { WorkspaceProvider, useWorkspace } from "./app/WorkspaceContext.jsx";
 import { AppShell } from "./components/AppShell.jsx";
 import { Button } from "./components/ui.jsx";
@@ -73,9 +76,27 @@ function Workspace() {
 
 // App only assembles providers and the current screen. Feature code lives in its own module.
 export default function App() {
+  const [review, setReview] = useState(() => {
+    const embedded = document.getElementById("interior-data");
+    return embedded ? openInterior(embedded.textContent) : null;
+  });
+  const pack = review?.pack;
+  function openFile(text) {
+    const next = openInterior(text);
+    setReview({ ...next, revision: (review?.revision || 0) + 1 });
+  }
+  // Keep the file revision stable when correcting a shared specification.
+  // Remounting the workspace here would discard the room edits and photos.
+  function updateProduct(product) {
+    const products = pack.products.map((p) => p.id === product.id ? product : p);
+    const updated = { ...pack, products };
+    loadCatalogue(updated);
+    setReview({ ...review, pack: updated });
+  }
   return (
-    <MediaProvider>
-      <WorkspaceProvider>
+    <MediaProvider key={review?.revision || 0} initialPhotos={pack?.photos}
+      initialProductPhotos={pack && Object.fromEntries(pack.products.map((p) => [p.id, p.photoIds]))}>
+      <WorkspaceProvider review={review} openFile={openFile} updateProduct={updateProduct}>
         <Workspace />
       </WorkspaceProvider>
     </MediaProvider>

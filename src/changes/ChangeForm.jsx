@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { products, productById, spaceById } from "../data/inventory.js";
+import { productsForHotel, productById, spaceById } from "../data/inventory.js";
 import { Button, Field, Select, Status, Heading } from "../components/ui.jsx";
 import { PhotoEditor, PhotoGallery } from "../media/Media.jsx";
+import { ProductPicker } from "../components/records.jsx";
 import { dateLabel } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 
@@ -11,17 +12,19 @@ export function ChangeForm() {
   const linked = route.issueId
     ? data.issues.find((i) => i.id === route.issueId)
     : null;
+  const ids = linked ? [linked.spaceId] : route.spaceIds || [],
+    targets = ids.map((id) => spaceById(data, id)),
+    choices = productsForHotel(targets[0].hotelId).filter((p) => p.kind === "object"),
+    initialId = route.productId || linked?.productId || ("interiorSheet" in targets[0] ? "" : choices[0]?.id);
   const [action, setAction] = useState(route.action),
-    [pid, setPid] = useState(route.productId || linked?.productId || "lamp"),
-    [qty, setQty] = useState(linked?.qty || 1),
+    [pid, setPid] = useState(initialId),
+    [qty, setQty] = useState(linked?.qty ?? (route.action === "add" && "interiorSheet" in targets[0] ? "" : 1)),
     [reason, setReason] = useState(
       linked?.reason ||
         (route.action === "add" ? "Inventory update" : "Damaged"),
     ),
     [note, setNote] = useState(""),
-    [replacement, setReplacement] = useState(
-      route.productId || linked?.productId || "lamp",
-    ),
+    [replacement, setReplacement] = useState(initialId),
     [outcome, setOutcome] = useState(
       linked && productById(linked.productId).kind === "finish"
         ? "Repainted"
@@ -31,16 +34,15 @@ export function ChangeForm() {
     [photoIds, setPhotoIds] = useState([]),
     [photoBusy, setPhotoBusy] = useState(false);
   const p = productById(pid),
-    ids = linked ? [linked.spaceId] : route.spaceIds || [],
-    targets = ids.map((id) => spaceById(data, id)),
-    needsQty = p.kind === "object" && !linked;
+    recording = action === "add" && targets.length === 1 && targets[0].items[pid] === null,
+    needsQty = !linked && (action === "add" || p?.kind === "object");
   const title =
     action === "ordered"
       ? "Mark issue as ordered"
       : action === "resolve"
         ? "Resolve issue"
         : action === "add"
-          ? "Add inventory"
+          ? recording ? "Record quantity" : "Add inventory"
           : action === "replace"
             ? "Record replacement"
             : action === "remove"
@@ -74,7 +76,8 @@ export function ChangeForm() {
       {
         <Heading
           title={title}
-          subtitle={`${targets.length === 1 ? labelSpace(targets[0]) : targets.length + " selected spaces"} · ${p.name}`}
+          subtitle={[targets.length === 1 ? labelSpace(targets[0]) : targets.length + " selected spaces",
+            p?.name, p?.hotelId && p.code].filter(Boolean).join(" · ")}
         />
       }
       <form className="pw-form" onSubmit={(e) => { e.preventDefault(); if (!photoBusy) save(); }}>
@@ -111,19 +114,8 @@ export function ChangeForm() {
           </Field>
         )}
         {action === "add" && !route.productId && (
-          <Field label="Catalogue item">
-            <Select
-              label="Item to add"
-              value={pid}
-              onChange={(v) => {
-                setPid(v);
-                setReplacement(v);
-              }}
-              options={products
-                .filter((p) => p.kind === "object")
-                .map((p) => [p.id, p.name + " · " + p.code])}
-            />
-          </Field>
+          <ProductPicker title="Catalogue item" label="Item to add"
+            choices={choices} value={pid} onChange={(v) => { setPid(v); setReplacement(v); }} />
         )}
         {action === "resolve" && (
           <Field label="How was it resolved?">
@@ -153,6 +145,7 @@ export function ChangeForm() {
                 type="number"
                 min="1"
                 step="1"
+                required
                 value={qty}
                 onChange={(e) => setQty(e.target.value)}
               />
@@ -179,21 +172,8 @@ export function ChangeForm() {
         </div>
         {(action === "replace" ||
           (action === "resolve" && outcome === "Replaced")) && (
-          <Field label="Replacement model">
-            <Select
-              label="Replacement model"
-              value={replacement}
-              onChange={setReplacement}
-              options={products
-                .filter((p) => p.kind === "object")
-                .map((p) => [
-                  p.id,
-                  p.id === pid
-                    ? "Same model · " + p.name
-                    : p.name + " · " + p.code,
-                ])}
-            />
-          </Field>
+          <ProductPicker title="Replacement model" label="Replacement model"
+            choices={choices} value={replacement} originalId={pid} onChange={setReplacement} />
         )}
         <Field
           label={action === "report" ? "Describe the issue" : "Note (optional)"}
@@ -225,7 +205,9 @@ export function ChangeForm() {
             <p>{targets.map((s) => labelSpace(s)).join(", ")}</p>
           </details>
           <p>
-            {p.kind === "object"
+            {!p ? "Choose an item from the catalogue."
+              : needsQty && qty === "" ? "Enter the number of units."
+              : p.kind === "object"
               ? `${Number(qty) || 0} unit${Number(qty) === 1 ? "" : "s"} ${targets.length > 1 ? "per space · " + (Number(qty) || 0) * targets.length + " units in total" : ""}`
               : "Applies to the recorded surface finish."}
           </p>
@@ -242,7 +224,9 @@ export function ChangeForm() {
                     ? "Reduces installed inventory."
                     : action === "resolve"
                       ? "Closes this issue and records the outcome."
-                      : "Adds to the installed quantity."}
+                      : recording
+                        ? "Confirms this quantity for the space and includes it in installed totals."
+                        : "Adds to the installed quantity."}
           </p>
           {!linked && targets.length > 1 && (
             <small>The whole batch is checked before any record changes.</small>
@@ -265,7 +249,7 @@ export function ChangeForm() {
                     ? "Record replacement"
                     : action === "remove"
                       ? "Remove units"
-                      : "Add units"}
+                      : recording ? "Record quantity" : "Add units"}
           </Button>
           <Button onClick={back}>Cancel</Button>
         </div>

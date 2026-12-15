@@ -5,6 +5,7 @@ import { FloorPlan } from "../map/FloorPlan.jsx";
 import { buildFloorPlan } from "../map/geometry.js";
 import { initialFilters } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
+import { ReviewFiles } from "../components/ReviewFiles.jsx";
 
 // Overview navigation resets destination filters to show the full hotel scope.
 function useOverviewActions() {
@@ -108,19 +109,22 @@ export function Overview() {
   const {
     data, floor, hotel, hotelId, hotelSpaceIds, hotelSpaces, nav, openIssues,
     openSpace, planFocus, planPage, planQuery, setFloor, setPlanFocus,
-    setPlanPage, setPlanQuery, totals,
+    setPlanPage, setPlanQuery, totals, reviewing, catalogueProducts, openInteriorSheet,
   } = useWorkspace();
   const actions = useOverviewActions();
   if (hotelId === "all") return <CollectionOverview />;
   const unverified = hotelSpaces.filter((space) => !space.verified).length;
+  const pilot = hotelSpaces.filter((s) => s.inventoryStatus === "pilot");
+  const areas = hotelSpaces.filter((s) => ["matched", "review"].includes(s.inventoryStatus));
+  const recorded = hotelSpaces.reduce((total, space) => total + countObjects(space), 0);
   return (
     <div className="pw-dashboard">
-      <Heading title={hotel.property} subtitle={`${hotel.name} · Property overview`}
-        actions={<Button onClick={() => actions.spaces("list")}>Space list</Button>} />
+      <Heading title={hotel.property} subtitle={reviewing ? "Amsterdam · Interior review" : `${hotel.name} · Property overview`}
+        actions={<>{reviewing && <ReviewFiles compact />}<Button onClick={() => actions.spaces("list")}>Space list</Button></>} />
       <div className="pw-dashboard-metrics" aria-label="Hotel totals">
-        <SummaryMetric value={hotelSpaces.reduce((total, space) => total + countObjects(space), 0)}
-          label="Installed objects" />
-        <SummaryMetric value={totals.filter((row) => row.kind === "finish").length}
+        <SummaryMetric value={reviewing ? catalogueProducts.filter((p) => p.kind === "object").length : recorded}
+          label={reviewing ? "Object specifications" : "Installed objects"} />
+        <SummaryMetric value={(reviewing ? catalogueProducts : totals).filter((row) => row.kind === "finish").length}
           label="Finish specifications" />
         <SummaryMetric value={openIssues.length} label="Outstanding issues"
           attention={openIssues.length > 0} />
@@ -135,24 +139,37 @@ export function Overview() {
             focusId={planFocus} onFocus={setPlanFocus} data={data} hotelId={hotelId}
             floor={floor} onFloor={setFloor} openSpace={openSpace} compact />
         </section>
-        <section className="pw-dashboard-attention" aria-label="Needs attention">
+        {reviewing && <section className="pw-dashboard-attention pw-interior" aria-label="Interior review">
+          <div className="pw-sectionbar"><h2>Room checks</h2>
+            <Button link onClick={() => openInteriorSheet("Rooms")}>Full Rooms list</Button>
+          </div>
+          <div className="pw-actions">{pilot.map((s) =>
+            <Button key={s.id} onClick={() => openSpace(s.id)}>{s.name}</Button>)}</div>
+          <p className="pw-definition">The room list is shared. Check each suggestion before counting it. {recorded > 0 && <strong>{recorded} units recorded across the hotel.</strong>}</p>
+          <h3>Other spaces to check</h3>
+          {areas.map((s) => <Button key={s.id} className="pw-area-link" onClick={() => openSpace(s.id)}>
+            <span>{s.name}</span><small>{s.interiorSheet === "VanOost" ? "Van Oost" : s.interiorSheet} ›</small>
+          </Button>)}
+          <p className="pw-definition">Save a copy to keep your changes on this device.</p>
+        </section>}
+        {(!reviewing || openIssues.length > 0) && <section className="pw-dashboard-attention" aria-label="Needs attention">
           <div className="pw-sectionbar">
             <h2>Needs attention</h2>
             <Button link onClick={actions.issues}>View all issues</Button>
           </div>
           {openIssues.slice(0, 3).map((issue) => <IssueCard key={issue.id} issue={issue} />)}
           {!openIssues.length && <Empty title="All clear" text="No outstanding issues in this hotel." />}
-        </section>
+        </section>}
       </div>
-      <section className="pw-dashboard-history">
+      {(!reviewing || data.history.some((entry) => hotelSpaceIds.includes(entry.spaceId))) && <section className="pw-dashboard-history">
         <div className="pw-sectionbar">
           <h2>Recent activity</h2>
           <Button link onClick={() => nav("history")}>Full history</Button>
         </div>
         <HistoryTable rows={data.history.filter((entry) => hotelSpaceIds.includes(entry.spaceId))
           .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3)} />
-      </section>
-      {unverified > 0 && <div className="pw-record-review">
+      </section>}
+      {!reviewing && unverified > 0 && <div className="pw-record-review">
         <span><strong>{unverified} spaces</strong> still need an inventory check.</span>
         <Button link onClick={() => actions.spaces("list", "unverified")}>Review unchecked spaces</Button>
       </div>}

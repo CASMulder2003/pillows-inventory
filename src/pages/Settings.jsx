@@ -1,6 +1,7 @@
 import { AppearanceSettings } from "../components/Account.jsx";
 import { Heading, Field, Select } from "../components/ui.jsx";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
+import { ReviewFiles } from "../components/ReviewFiles.jsx";
 
 export function Settings() {
   const {
@@ -11,12 +12,18 @@ export function Settings() {
     accent,
     setAccent,
     access,
+    review,
     changeAccess,
   } = useWorkspace();
   return (
     <>
       <Heading title="Settings" subtitle="Personal preferences" />
       <AppearanceSettings value={appearance} onChange={changeAppearance} />
+      <section className="pw-settings-section">
+        <h2>Amsterdam inventory</h2>
+        <p className="pw-definition">Open a review file on this device. Save a copy before closing to keep your edits and photos.</p>
+        <ReviewFiles />
+      </section>
       <section className="pw-settings-section">
         <div className="pw-toolbar">
           <Field label="Table spacing">
@@ -39,7 +46,7 @@ export function Settings() {
             />
           </Field>
         </div>
-        <details>
+        {!review && <details>
           <summary>Demo account scope</summary>
           <p className="pw-definition">
             Preview how different account scopes affect the catalogue. Real
@@ -57,7 +64,7 @@ export function Settings() {
               ].map((value) => [value, value])}
             />
           </Field>
-        </details>
+        </details>}
       </section>
     </>
   );

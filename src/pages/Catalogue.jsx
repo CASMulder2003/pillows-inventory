@@ -1,10 +1,9 @@
 import { productMatches } from "../app/selectors.js";
 import {
   hotelLevels,
-  products,
   suppliers,
   productById,
-  aggregate,
+  catalogueRows,
 } from "../data/inventory.js";
 import {
   Button,
@@ -23,6 +22,7 @@ export function Catalogue() {
   const {
     allowedHotels,
     catalogueScope,
+    catalogueProducts, reviewing,
     data,
     filter,
     hotelId,
@@ -35,17 +35,24 @@ export function Catalogue() {
     setFilters,
     visit,
   } = useWorkspace();
-  const rows = aggregate(data, scopedIds).filter((r) => {
+  const sheets = [...new Set(catalogueProducts.flatMap((p) => p.sources?.map((s) => s.sheet) || []))].sort();
+  const wholeHotel = !scopeIds.length && filter.floor === "all";
+  const matches = catalogueRows(data, scopedIds, catalogueProducts, reviewing && wholeHotel).filter((r) => {
     const p = productById(r.productId);
     return (
       (filter.kind === "all" || r.kind === filter.kind) &&
       (filter.category === "all" || p.category === filter.category) &&
+      (filter.sheet === "all" || p.sources?.some((source) => source.sheet === filter.sheet)) &&
       productMatches(p, filter.query)
     );
   });
+  const unplaced = matches.filter((r) => !r.spaceIds.length);
+  const onlyUnplaced = reviewing && wholeHotel && filter.unplaced;
+  const rows = onlyUnplaced ? unplaced : matches;
   const units = rows
     .filter((r) => r.kind === "object")
-    .reduce((n, r) => n + r.quantity, 0);
+    .reduce((n, r) => n + (r.quantity || 0), 0);
+  const pending = rows.reduce((n, r) => n + r.uncounted, 0);
   return (
     <>
       {
@@ -90,9 +97,13 @@ export function Catalogue() {
         <Field label="Category">
           <Select label="Catalogue category" value={filter.category} onChange={(v) => setFilter("category", v)} options={[
             ["all", "All categories"],
-            ...[...new Set(products.filter((p) => filter.kind === "all" || p.kind === filter.kind).map((p) => p.category))].map((category) => [category, category]),
+            ...[...new Set(catalogueProducts.filter((p) => filter.kind === "all" || p.kind === filter.kind).map((p) => p.category))].map((category) => [category, category]),
           ]} />
         </Field>
+        {reviewing && <Field label="Interior list">
+          <Select label="Interior list" value={filter.sheet} onChange={(v) => setFilter("sheet", v)}
+            options={[["all", "All areas"], ...sheets.map((sheet) => [sheet, sheet])]} />
+        </Field>}
         <Field label="Floor">
           <Select
             label="Catalogue floor"
@@ -124,14 +135,19 @@ export function Catalogue() {
       <ScopeSummary />
       <div className="pw-results">
         <span>
-          {scoped.length} spaces
-          {filter.kind !== "finish" ? " · " + units + " installed objects" : ""}
-          {filter.kind !== "object"
+          {reviewing ? rows.length + (rows.length === 1 ? " specification" : " specifications") : scoped.length + " spaces"}
+          {filter.kind !== "finish" && (!reviewing || units > 0) ? " · " + units + (reviewing ? " recorded units" : " installed objects") : ""}
+          {pending > 0 && " · " + pending + " counts pending"}
+          {filter.kind !== "object" && !(reviewing && filter.kind === "finish")
             ? " · " +
               rows.filter((r) => r.kind === "finish").length +
               " finish specifications"
             : ""}
         </span>
+        {reviewing && wholeHotel && (unplaced.length > 0 || onlyUnplaced) &&
+          <Button aria-pressed={Boolean(onlyUnplaced)} onClick={() => setFilter("unplaced", !onlyUnplaced)}>
+            {onlyUnplaced ? "Show all matches" : "Show unplaced (" + unplaced.length + ")"}
+          </Button>}
         <span>{scopeIds.length ? "Selected spaces" : catalogueScope}</span>
       </div>
       {rows.length ? (
@@ -167,10 +183,12 @@ export function Catalogue() {
                   <ProductRecord id={p.id} onOpen={openProduct} />
                 </td>
                 <td className="num">
-                  {r.kind === "object"
-                    ? `${r.quantity} units`
-                    : `${r.applications} surfaces`}
-                  {r.kind === "finish" && (
+                  {!r.spaceIds.length ? "Unplaced" : r.kind === "object"
+                    ? r.quantity ? `${r.quantity} ${r.quantity === 1 ? "unit" : "units"}` : "To count"
+                    : r.provisional === r.applications ? "To verify" : `${r.applications - r.provisional} confirmed`}
+                  {r.uncounted > 0 && r.quantity > 0 && <small className="pw-pending">{r.uncounted} to count</small>}
+                  {r.provisional > 0 && r.provisional !== r.applications && <small className="pw-pending">{r.provisional} to verify</small>}
+                  {r.kind === "finish" && r.applications > r.provisional && (
                     <small
                       style={{
                         display: "block",
@@ -234,8 +252,8 @@ export function Catalogue() {
         />
       )}
       <p className="pw-definition">
-        Installed objects exclude spare stock. Finishes are counted by surfaces
-        and recorded area; paint stock is measured separately in litres.
+        {reviewing ? "Only counted units contribute to totals. Unplaced specifications remain available across the hotel."
+          : "Installed objects exclude spare stock. Finishes are counted by surfaces and recorded area. Paint stock is measured separately in litres."}
       </p>
     </>
   );

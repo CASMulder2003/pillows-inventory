@@ -5,9 +5,14 @@ import samplePhotos from "./sample-photos.json";
 const MediaContext = createContext(null);
 const defaultProductPhotos = { lamp: ["sample-lamp"], chair: ["sample-chair"] };
 
-export function MediaProvider({ children }) {
-  const [photos, setPhotos] = useState(samplePhotos),
-    [productPhotos, setProductPhotos] = useState(defaultProductPhotos);
+export function useMedia() {
+  return useContext(MediaContext);
+}
+
+// Optional records come only from the file opened in this browser session.
+export function MediaProvider({ children, initialPhotos = {}, initialProductPhotos = {} }) {
+  const [photos, setPhotos] = useState(() => ({ ...samplePhotos, ...initialPhotos })),
+    [productPhotos, setProductPhotos] = useState(() => ({ ...defaultProductPhotos, ...initialProductPhotos }));
   const addPhotos = (records) =>
     setPhotos((previous) => ({
       ...previous,
@@ -23,13 +28,13 @@ export function MediaProvider({ children }) {
 }
 
 export function ProductThumb({ product }) {
-  const { photos, productPhotos } = useContext(MediaContext),
+  const { photos, productPhotos } = useMedia(),
     photo = photos[productPhotos[product.id]?.[0]];
   return (
     <span aria-hidden="true" className={"pw-thumb " + product.id}>
       {photo ? (
         <img src={photo.src} alt="" loading="lazy" />
-      ) : product.kind === "finish" ? (
+      ) : product.kind === "finish" && !product.hotelId ? (
         ""
       ) : (
         <span className="pw-no-photo">No photo</span>
@@ -38,11 +43,13 @@ export function ProductThumb({ product }) {
   );
 }
 
-export function PhotoGallery({ ids = [], large = false }) {
-  const { photos } = useContext(MediaContext),
+export function PhotoGallery({ ids = [], large = false, productName }) {
+  const { photos } = useMedia(),
     [open, setOpen] = useState(null);
   if (!ids.length) return null;
   const expanded = photos[open];
+  // The same workbook photograph can illustrate several catalogue variants.
+  const caption = (id) => productName ? productName + " · Image " + (ids.indexOf(id) + 1) : photos[id]?.name;
   return (
     <div className={"pw-photo-gallery " + (large ? "large" : "")}>
       <div className="pw-photo-strip">
@@ -53,11 +60,11 @@ export function PhotoGallery({ ids = [], large = false }) {
               key={id}
               type="button"
               className="pw-photo-button"
-              aria-label={`Open photo ${index + 1}: ${photo.name}`}
+              aria-label={`Open photo ${index + 1}: ${productName || photo.name}`}
               aria-expanded={open === id}
               onClick={() => setOpen(open === id ? null : id)}
             >
-              <img src={photo.src} alt={photo.name} loading="lazy" />
+              <img src={photo.src} alt={caption(id)} loading="lazy" />
             </button>
           ) : (
             <span key={id} className="pw-photo-unavailable">
@@ -69,10 +76,10 @@ export function PhotoGallery({ ids = [], large = false }) {
       {expanded && (
         <div className="pw-photo-expanded">
           <div className="pw-sectionbar">
-            <span>{expanded.name}</span>
+            <span>{caption(open)}</span>
             <Button onClick={() => setOpen(null)}>Close photo</Button>
           </div>
-          <img src={expanded.src} alt={expanded.name} />
+          <img src={expanded.src} alt={caption(open)} />
         </div>
       )}
     </div>
@@ -130,8 +137,8 @@ async function readPhoto(file) {
   };
 }
 
-export function PhotoEditor({ ids, onChange, onBusy = () => {} }) {
-  const { photos, addPhotos } = useContext(MediaContext),
+export function PhotoEditor({ ids, onChange, onBusy = () => {}, limit = 3, productName }) {
+  const { photos, addPhotos } = useMedia(),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     input = useRef();
@@ -140,8 +147,8 @@ export function PhotoEditor({ ids, onChange, onBusy = () => {} }) {
     e.target.value = "";
     setError("");
     if (!files.length) return;
-    if (ids.length + files.length > 3) {
-      setError("Keep up to 3 photos. Remove one before adding more.");
+    if (ids.length + files.length > limit) {
+      setError(`Keep up to ${limit} photos. Remove one before adding more.`);
       return;
     }
     setBusy(true);
@@ -163,13 +170,13 @@ export function PhotoEditor({ ids, onChange, onBusy = () => {} }) {
         <h3>
           Photos <small>(optional)</small>
         </h3>
-        <span>{ids.length} / 3</span>
+        <span>{ids.length} / {limit}</span>
       </div>
       <div className="pw-photo-attachments">
         {ids.map((id, index) => (
           <div key={id}>
             {photos[id] ? (
-              <img src={photos[id].src} alt={photos[id].name} />
+              <img src={photos[id].src} alt={productName || photos[id].name} />
             ) : (
               <span>Preview photo unavailable</span>
             )}
@@ -192,7 +199,7 @@ export function PhotoEditor({ ids, onChange, onBusy = () => {} }) {
           accept="image/jpeg,image/png,image/webp"
           multiple
           aria-label="Add optional photos"
-          disabled={busy || ids.length === 3}
+          disabled={busy || ids.length >= limit}
           onChange={attach}
         />
       </label>
@@ -210,7 +217,7 @@ export function PhotoEditor({ ids, onChange, onBusy = () => {} }) {
 }
 
 export function ProductPhotos({ product }) {
-  const { productPhotos, setProductPhotos } = useContext(MediaContext),
+  const { productPhotos, setProductPhotos } = useMedia(),
     [editing, setEditing] = useState(false),
     [draft, setDraft] = useState([]),
     [busy, setBusy] = useState(false);
@@ -219,7 +226,7 @@ export function ProductPhotos({ product }) {
     <div className="pw-product-photos">
       {editing ? (
         <>
-          <PhotoEditor ids={draft} onChange={setDraft} onBusy={setBusy} />
+          <PhotoEditor ids={draft} onChange={setDraft} onBusy={setBusy} limit={Math.max(5, ids.length)} productName={product.name} />
           <div className="pw-actions">
             <Button
               primary
@@ -242,8 +249,8 @@ export function ProductPhotos({ product }) {
       ) : (
         <>
           {ids.length ? (
-            <PhotoGallery ids={ids} large />
-          ) : product.kind === "finish" ? (
+            <PhotoGallery ids={ids} large productName={product.hotelId ? product.name : undefined} />
+          ) : product.kind === "finish" && !product.hotelId ? (
             <div
               className={"pw-colour-sample pw-thumb " + product.id}
               aria-label={"Illustrative colour sample: " + product.colour}
@@ -261,7 +268,7 @@ export function ProductPhotos({ product }) {
             {ids.length ? "Manage photos" : "Add photos"}
           </Button>
           <small>
-            {product.kind === "finish"
+            {product.kind === "finish" && product.colour
               ? "Screen colours are indicative. Use the colour reference when ordering."
               : ids.length
                 ? "Open a photo to see the complete image."

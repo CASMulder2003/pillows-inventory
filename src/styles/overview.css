@@ -1,4 +1,14 @@
 /* Overview totals are non-interactive statistics. */
+#pillows-workspace .pw-interior h3 { margin: 20px 0 6px; font-size: 15px; }
+#pillows-workspace .pw-interior .pw-area-link {
+  width: 100%; justify-content: space-between; text-align: left;
+  padding: 9px 0; border: 0; border-top: 1px solid var(--pw-line);
+  border-radius: 0; background: transparent;
+}
+#pillows-workspace .pw-interior .pw-area-link:hover { background: var(--pw-canvas); }
+#pillows-workspace .pw-area-link small { color: var(--pw-muted); }
+#pillows-workspace .pw-pending { display: block; color: var(--pw-muted); }
+#pillows-workspace .pw-record :is(.link,small) { overflow-wrap: anywhere; }
 #pillows-workspace .pw-dashboard-metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

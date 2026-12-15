@@ -1,6 +1,7 @@
 import { amsterdamLevels, createAmsterdamSpaces } from "./amsterdam.js";
+import { interior, populateSpaces, setInterior } from "./interior.js";
 
-// Amsterdam spaces follow supplied drawings; inventory and other hotel layouts remain examples.
+// The public demo pairs Amsterdam drawings with examples. A private file can replace its inventory.
 // This module has no UI or inventory-rule imports; replace fixtures with API data later.
 // The fixed date makes the demo history and tests reproducible.
 export const DEMO_DATE = "2026-11-05";
@@ -72,7 +73,7 @@ export function hotelLevels(hotelId) {
   }
   return levels;
 }
-export const suppliers = [
+const sampleSuppliers = [
   {
     id: "lighting",
     name: "Example Lighting Studio",
@@ -109,7 +110,7 @@ export const suppliers = [
     orderNote: "Quote the model reference. Demonstration contact only.",
   },
 ];
-export const products = [
+const sampleProducts = [
   {
     id: "lamp",
     name: "Bedside lamp",
@@ -311,6 +312,19 @@ export const products = [
     stock: 5,
   },
 ];
+
+export let suppliers = sampleSuppliers;
+export let products = sampleProducts;
+export function loadCatalogue(pack) {
+  setInterior(pack);
+  suppliers = pack ? [...pack.suppliers, ...sampleSuppliers] : sampleSuppliers;
+  products = pack ? [...pack.products, ...sampleProducts] : sampleProducts;
+}
+
+export function productsForHotel(hotelId) {
+  if (!interior || hotelId === "all") return products;
+  return hotelId === "ams" ? interior.products : sampleProducts;
+}
 
 // Return fresh objects for each session or test so one change cannot leak into another.
 export function createInitialData() {
@@ -587,5 +601,8 @@ export function createInitialData() {
       actor: "Hotel team",
     },
   ]);
-  return { spaces, issues, history };
+  if (!interior) return { spaces, issues, history };
+  populateSpaces(spaces.filter((s) => s.hotelId === "ams"), interior);
+  const otherHotel = (record) => !record.spaceId.startsWith("ams-");
+  return { spaces, issues: issues.filter(otherHotel), history: history.filter(otherHotel) };
 }

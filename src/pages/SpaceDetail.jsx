@@ -17,10 +17,21 @@ import { useWorkspace } from "../app/WorkspaceContext.jsx";
 
 // Each room owns its finish applications, even when products are shared.
 export function SpaceDetail() {
-  const { data, labelSpace, openForm, openProduct, route, setRoute, visit } =
+  const { commit, data, labelSpace, openForm, openInteriorSheet, openProduct, route, setRoute, visit } =
     useWorkspace();
   const s = spaceById(data, route.id),
-    issues = data.issues.filter((i) => i.spaceId === s.id && isActiveIssue(i));
+    issues = data.issues.filter((i) => i.spaceId === s.id && isActiveIssue(i)),
+    items = Object.entries(s.items).filter(([, n]) => n === null || n > 0),
+    uncounted = items.filter(([, n]) => n === null).length,
+    pendingFinishes = s.finishes.filter((f) => f.provisional).length,
+    confirmedFinishes = s.finishes.length - pendingFinishes,
+    counted = countObjects(s);
+  const source = {
+    pilot: "Pilot room · Suggested contents",
+    review: "Suggested space match",
+    matched: "Listed for this space",
+    pending: "Shared specifications available",
+  }[s.inventoryStatus];
   return (
     <div className="pw-space-detail">
       <Heading
@@ -29,8 +40,19 @@ export function SpaceDetail() {
       />
       <div className="pw-room-header-meta">
         <div className="pw-room-counts">
-          <span><b>{countObjects(s)}</b> objects</span>
-          <span><b>{s.finishes.length}</b> applied finishes</span>
+          {"interiorSheet" in s ? (
+            <>
+              {counted > 0 && <span><b>{counted}</b> {counted === 1 ? "unit" : "units"} counted</span>}
+              {uncounted > 0 && <span><b>{uncounted}</b> {uncounted === 1 ? "item" : "items"} to count</span>}
+              {confirmedFinishes > 0 && <span><b>{confirmedFinishes}</b> confirmed {confirmedFinishes === 1 ? "finish" : "finishes"}</span>}
+              {pendingFinishes > 0 && <span><b>{pendingFinishes}</b> {pendingFinishes === 1 ? "finish" : "finishes"} to review</span>}
+            </>
+          ) : (
+            <>
+              <span><b>{counted}</b> objects</span>
+              <span><b>{s.finishes.length}</b> applied finishes</span>
+            </>
+          )}
           <span className={issues.length ? "has-issues" : ""}><b>{issues.length}</b> outstanding {issues.length === 1 ? "issue" : "issues"}</span>
         </div>
         <details className="pw-room-details">
@@ -44,7 +66,7 @@ export function SpaceDetail() {
                 {` · ${s.sourceDrawing}`}
               </p>
               {s.sourceNote && <p>{s.sourceNote}</p>}
-              <p>{s.inventoryStatus === "sample" ? "Example inventory — specifications still to be supplied." : "Inventory awaiting the hotel’s material list."}</p>
+              {!("interiorSheet" in s) && <p>{s.inventoryStatus === "sample" ? "Example inventory — specifications still to be supplied." : "Inventory awaiting the hotel’s material list."}</p>}
             </>}
           </div>
         </details>
@@ -77,12 +99,24 @@ export function SpaceDetail() {
         <HistoryTable rows={data.history.filter((e) => e.spaceId === s.id)} />
       ) : (
         <div className="pw-room-layout">
+          {s.interiorSheet && (
+            <div className="pw-record-review" style={{ gridColumn: "1 / -1", margin: 0, padding: 0 }}>
+              <span>
+                <strong>{source}</strong>
+                {(uncounted > 0 || pendingFinishes > 0) &&
+                  " · Only confirmed quantities count towards totals."}
+              </span>
+              <Button link onClick={() => openInteriorSheet(s.interiorSheet)}>
+                View {s.interiorSheet} list
+              </Button>
+            </div>
+          )}
           <section className="pw-room-panel pw-room-contents">
             <div className="pw-sectionbar">
               <h2>Current contents</h2>
               <Button onClick={() => openForm("add", { spaceIds: [s.id] })}>Add item</Button>
             </div>
-            {countObjects(s) > 0 ? <Table
+            {items.length > 0 ? <Table
               label={`${labelSpace(s)} contents`}
               head={[
                 "Item",
@@ -93,20 +127,20 @@ export function SpaceDetail() {
                 { label: "Update", className: "action-col" },
               ]}
             >
-              {Object.entries(s.items)
-                .filter(([, n]) => n > 0)
-                .map(([id, n]) => (
-                  <tr key={id}>
-                    <td>
-                      <ProductRecord id={id} onOpen={openProduct} />
-                    </td>
-                    <td className="num"><span className="pw-room-quantity">{n}</span></td>
-                    <td className="action-col">
-                      <InventoryActions productId={id} spaceIds={[s.id]} />
-                    </td>
-                  </tr>
-                ))}
-            </Table> : <p className="pw-definition">No items recorded yet.</p>}
+              {items.map(([id, n]) => (
+                <tr key={id}>
+                  <td>
+                    <ProductRecord id={id} onOpen={openProduct} />
+                  </td>
+                  <td className="num">{n === null
+                    ? <small className="pw-muted">To count</small>
+                    : <span className="pw-room-quantity">{n}</span>}</td>
+                  <td className="action-col">
+                    <InventoryActions productId={id} spaceIds={[s.id]} />
+                  </td>
+                </tr>
+              ))}
+            </Table> : <p className="pw-definition">No items recorded yet. Use Add item to choose from the catalogue.</p>}
           </section>
           <section className="pw-room-panel pw-room-finishes">
             <div className="pw-sectionbar">
@@ -126,7 +160,7 @@ export function SpaceDetail() {
                     <h3>{finish.surface}</h3>
                     <Button
                       link
-                      aria-label={`Edit ${finish.surface.toLowerCase()}`}
+                      aria-label={`${finish.provisional ? "Review" : "Edit"} ${finish.surface.toLowerCase()}`}
                       onClick={() =>
                         visit({
                           page: "finish",
@@ -135,18 +169,24 @@ export function SpaceDetail() {
                         })
                       }
                     >
-                      Edit
+                      {finish.provisional ? "Review" : "Edit"}
                     </Button>
                   </div>
                   <ProductRecord id={p.id} onOpen={openProduct} />
                   <div className="pw-surface-meta">
                     <span>
-                      {p.finish} ·{" "}
-                      {finish.area === null
+                      {p.finish && p.finish !== p.colour && p.finish + " · "}
+                      {finish.provisional ? "To confirm" : finish.area === null
                         ? "Area not recorded"
                         : finish.area + " m²"}
                     </span>
-                    <Button
+                    {finish.provisional ? (
+                      <Button link aria-label={`Not here · ${finish.surface}`}
+                        onClick={() => commit({ action: "dismiss", productId: p.id,
+                          spaceIds: [s.id], finishId: finish.id })}>
+                        Not here
+                      </Button>
+                    ) : <Button
                       link
                       aria-label={`Report issue with ${finish.surface.toLowerCase()}`}
                       onClick={() =>
@@ -157,7 +197,7 @@ export function SpaceDetail() {
                       }
                     >
                       Report issue
-                    </Button>
+                    </Button>}
                   </div>
                 </div>
               );

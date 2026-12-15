@@ -22,6 +22,7 @@ export function Spaces() {
     hotelId,
     hotelSpaces,
     labelSpace,
+    openForm,
     openSpace,
     planFocus,
     planPage,
@@ -43,15 +44,20 @@ export function Spaces() {
     toggle,
     view,
   } = useWorkspace();
+  const imported = hotelSpaces.some((s) => "interiorSheet" in s);
+  function matchesType(s) {
+    if (filter.type === "unverified") return !s.verified;
+    if (filter.type === "pilot") return s.inventoryStatus === "pilot";
+    if (filter.type === "populated") return s.finishes.length > 0 ||
+      Object.values(s.items).some((n) => n === null || n > 0);
+    return filter.type === "all" || s.type === filter.type;
+  }
   const visible = hotelSpaces
     .filter(
       (s) =>
         (filter.floor === "all" || s.floor === filter.floor) &&
-        (filter.type === "all" ||
-          (filter.type === "unverified"
-            ? !s.verified
-            : s.type === filter.type)) &&
-        s.name.toLowerCase().includes(filter.query.toLowerCase()),
+        matchesType(s) &&
+        [s.name, s.interiorSheet].filter(Boolean).join(" ").toLowerCase().includes(filter.query.trim().toLowerCase()),
     )
     .sort(
       (a, b) =>
@@ -122,6 +128,9 @@ export function Spaces() {
           <Button primary onClick={selectedTotals}>
             View combined totals
           </Button>
+          {imported && <Button onClick={() => openForm("add", { spaceIds: selected })}>
+            Add item to selection
+          </Button>}
           <Button onClick={() => setSelected([])}>Clear selection</Button>
         </div>
       )}
@@ -157,6 +166,7 @@ export function Spaces() {
                 onChange={(v) => setFilter("type", v)}
                 options={[
                   ["all", "All types"],
+                  ...(imported ? [["populated", "With inventory"], ["pilot", "Pilot rooms"]] : []),
                   ["Guest room", "Guest rooms"],
                   ["Corridor", "Corridors"],
                   ["Service", "Service spaces"],
@@ -255,6 +265,8 @@ export function Spaces() {
               ]}
             >
               {visible.map((s) => {
+                const toCount = Object.values(s.items).filter((qty) => qty === null).length;
+                const toReview = s.finishes.filter((f) => f.provisional).length;
                 const n = data.issues.filter(
                   (i) => isActiveIssue(i) && i.spaceId === s.id,
                 ).length;
@@ -282,12 +294,19 @@ export function Spaces() {
                           display: "block",
                         }}
                       >
-                        {s.type}
+                        {s.type}{s.inventoryStatus === "pilot" ? " · Pilot" :
+                          s.interiorSheet && s.inventoryStatus !== "pending" ? ` · ${s.interiorSheet}` : ""}
                       </small>
                     </td>
                     <td>{levelName(s.hotelId, s.floor)}</td>
-                    <td className="num">{countObjects(s)}</td>
-                    <td className="num">{s.finishes.length}</td>
+                    <td className="num">
+                      {countObjects(s) || (imported ? "—" : 0)}
+                      {toCount > 0 && <div><small>{toCount} to count</small></div>}
+                    </td>
+                    <td className="num">
+                      {s.finishes.length - toReview || (imported ? "—" : 0)}
+                      {toReview > 0 && <div><small>{toReview} to review</small></div>}
+                    </td>
                     <td className="optional">
                       {n ? (
                         <Status value="Open" />

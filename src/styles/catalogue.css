@@ -822,3 +822,29 @@
   #pillows-workspace .pw-room-details { margin-left: 0; }
   #pillows-workspace .pw-room-details summary { text-align: left; }
 }
+
+/* Workbook references and component specifications share the product panel. */
+#pillows-workspace .pw-source-rows,
+#pillows-workspace .pw-product-parts {
+  margin-top: 16px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#pillows-workspace .pw-source-rows summary { cursor: pointer; color: var(--pw-link); }
+#pillows-workspace .pw-source-rows p { margin: 4px 0; color: var(--pw-muted); }
+#pillows-workspace .pw-product-part {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--pw-line);
+}
+#pillows-workspace .pw-product-part > div { flex: 1 1 230px; min-width: 0; }
+#pillows-workspace .pw-product-part p { margin: 3px 0 0; color: var(--pw-muted); }
+#pillows-workspace .pw-product-part .link { overflow-wrap: anywhere; max-width: 100%; }
+#pillows-workspace .pw-supplier-website { color: var(--pw-link); font-size: 14px; overflow-wrap: anywhere; text-underline-offset: 3px; }
+#pillows-workspace .pw-supplier-product { flex-wrap: wrap; gap: 6px 12px; overflow-wrap: anywhere; }
+#pillows-workspace .pw-product-description { overflow-wrap: anywhere; white-space: pre-line; }
+#pillows-workspace .pw-product-locations { margin-top: 12px; }
