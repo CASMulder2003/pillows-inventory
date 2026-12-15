@@ -37,11 +37,23 @@ The hotel team should confirm current boundaries, uses and operational names aga
 
 ## Amsterdam inventory review
 
-The public demo opens with sample data. Open a prepared Amsterdam review in Account → Settings → Open inventory file. A portable review HTML file also opens directly in a browser. The reader accepts the embedded JSON or a saved JSON copy, never executes imported HTML and does not upload the file. The Excel workbook requires separate, private preparation.
+Open the published Amsterdam snapshot with the separate access code or its text file. The browser decrypts the review locally. The public demo option uses sample data. Both modes can also open a saved copy in Account → Settings → Open inventory file. A portable review HTML file opens directly in a browser. The reader reads only the JSON from imported files. The Excel workbook requires separate, private preparation.
 
 An Amsterdam file replaces the sample catalogue, counts, issues and history for that hotel. A suggested object has a null quantity until counted. A provisional finish needs confirmation. Drawing area is separate from painted surface area. The whole hotel catalogue includes unplaced specifications. Floor and selection totals include only linked records. Use the Interior list filter to see source groups and open a specification for its worksheet row references.
 
-Use **Save a copy** on Overview or Settings before reloading or closing. The standalone app saves another HTML file. The hosted app saves JSON for reopening in Settings. A copy contains private data, photos and an edit history. Store it separately from this public repository and share it only with authorised reviewers. Changes in separate copies do not sync. Appearance preferences are device-local. Account scopes and logout are demonstrations.
+Use **Save a copy** on Overview or Settings before reloading or closing. The standalone app saves another HTML file. The hosted app saves JSON for reopening in Settings. A copy contains unencrypted private data, photos and an edit history. Store it separately from this public repository and share it only with authorised reviewers. Changes in separate copies do not sync. Appearance preferences are device-local. Logging out of the hosted version reloads the access screen.
+
+### Updating the published snapshot
+
+Run the following locally with the source and a fresh code file in a private folder outside the repository.
+
+```bash
+node scripts/prepare-review.mjs /private/review.html /private/Amsterdam-access.txt
+npm test
+npm run build -- --base=/pillows-inventory/
+```
+
+Only commit the encrypted `src/data/amsterdam.bin` for a data update. Each run generates a fresh random AES-GCM key. Keep the new code private and distribute it separately to authorised reviewers. Anyone holding a code can decrypt the corresponding snapshot, including older versions in Git history. Changing the code cannot revoke access to earlier copies. The site has no user accounts or per-person permissions.
 
 ## Code organisation
 

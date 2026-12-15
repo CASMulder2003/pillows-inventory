@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { reviewKey, sealReview, decryptReview } from "./reviewKey.js";
 import {
   aggregate, applyChange, catalogueRows, getScope, openInterior,
   productById, productsForHotel, spaceById, suppliers,
@@ -7,6 +8,20 @@ import {
 
 const rooms = ["ams-101", "ams-103"];
 const lamp = "ams-test-lamp", paint = "ams-test-paint", spare = "ams-test-spare";
+
+test("review requires the right code and an intact encrypted file", async () => {
+  const text = JSON.stringify(reviewFile());
+  const key = await reviewKey("01234567-89ABCDEF-01234567-89ABCDEF");
+  const bytes = await sealReview(text, key);
+  assert.notDeepEqual(bytes, await sealReview(text, key));
+  const copied = await reviewKey("  0123456789abcdef0123456789abcdef\n");
+  assert.equal(await decryptReview(bytes, copied), text);
+  assert.throws(() => reviewKey("1234"));
+  const wrong = await reviewKey("0".repeat(32));
+  await assert.rejects(decryptReview(bytes, wrong));
+  bytes[12] ^= 1;
+  await assert.rejects(decryptReview(bytes, key));
+});
 
 function reviewFile() {
   return {

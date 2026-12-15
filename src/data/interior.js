@@ -1,5 +1,5 @@
-// A private review file is opened on this device. The public build contains only
-// the reader. Never import the actual schedule or its photographs into the bundle.
+// The same reader handles locally opened files and a decrypted review.
+// Never import plaintext schedules or photographs into the public bundle.
 export let interior = null;
 export function setInterior(value) { interior = value; }
 

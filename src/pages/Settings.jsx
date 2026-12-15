@@ -21,7 +21,7 @@ export function Settings() {
       <AppearanceSettings value={appearance} onChange={changeAppearance} />
       <section className="pw-settings-section">
         <h2>Amsterdam inventory</h2>
-        <p className="pw-definition">Open a review file on this device. Save a copy before closing to keep your edits and photos.</p>
+        <p className="pw-definition">Open a saved review on this device. Save a copy before closing to keep your edits and photos. Copies are unencrypted and should be kept private.</p>
         <ReviewFiles />
       </section>
       <section className="pw-settings-section">

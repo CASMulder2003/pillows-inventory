@@ -3,6 +3,7 @@ import { openInterior } from "./data/inventory.js";
 import { loadCatalogue } from "./data/fixtures.js";
 import { WorkspaceProvider, useWorkspace } from "./app/WorkspaceContext.jsx";
 import { AppShell } from "./components/AppShell.jsx";
+import { ReviewAccess } from "./components/ReviewAccess.jsx";
 import { Button } from "./components/ui.jsx";
 import { MediaProvider } from "./media/Media.jsx";
 import { Overview } from "./pages/Overview.jsx";
@@ -35,7 +36,8 @@ const screens = {
 };
 
 function Workspace() {
-  const { route, signedOut, setSignedOut, resolvedAppearance } = useWorkspace();
+  const { route, signedOut, setSignedOut, resolvedAppearance, review } = useWorkspace();
+  const [demo, setDemo] = useState(false);
   const Screen = screens[route.page] || Overview;
   // A new record gets a fresh form draft; changing unrelated shared state does not reset it.
   const screenKey = [
@@ -54,7 +56,9 @@ function Workspace() {
       id="pillows-workspace"
       data-theme={resolvedAppearance}
     >
-      {signedOut ? (
+      {!review && !demo ? (
+        <ReviewAccess onDemo={() => setDemo(true)} />
+      ) : signedOut ? (
         <div className="pw-signed-out">
           <div className="pw-brand">
             PILLOWS<small>PROPERTY CATALOGUE</small>

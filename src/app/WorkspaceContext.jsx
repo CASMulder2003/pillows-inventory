@@ -227,6 +227,9 @@ export function WorkspaceProvider({ children, review, openFile, updateProduct })
     );
   }
   function logout() {
+    // Reset all in-memory data, including the private catalogue and its photos.
+    // The portable HTML file has its own embedded data and no code prompt.
+    if (!document.getElementById("interior-data")) return window.location.reload();
     setSignedOut(true);
     resetNavigation(navigationSnapshot, { invalidate: true });
   }

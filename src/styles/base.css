@@ -756,6 +756,62 @@
   max-width: 440px;
 }
 
+/* The public entry screen uses the same floor plan and palette as the hotel. */
+#pillows-workspace .pw-access {
+  min-height: 100svh;
+  padding: clamp(16px, 5vw, 64px);
+  border-top: 3px solid var(--pw-gold);
+  display: grid;
+  place-items: center;
+}
+#pillows-workspace .pw-access-panel {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  width: min(100%, 890px);
+  background: var(--pw-paper);
+  border: 1px solid var(--pw-line);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 12px 40px var(--pw-soft-shadow);
+}
+#pillows-workspace .pw-access-plan,
+#pillows-workspace .pw-access-panel form {
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(26px, 5vw, 58px);
+}
+#pillows-workspace .pw-access-plan {
+  text-align: center;
+  background: var(--pw-canvas);
+  color: var(--pw-muted);
+  font-size: 13px;
+}
+#pillows-workspace .pw-access-plan .pw-hotel-plan-preview {
+  width: 100%;
+  height: auto;
+  margin-top: 14px;
+}
+#pillows-workspace .pw-access-city {
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--pw-muted);
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+#pillows-workspace .pw-access h1 { margin-bottom: 14px; }
+#pillows-workspace .pw-access form input[type="password"],
+#pillows-workspace .pw-access form button:not(.link) { min-height: 46px; font-size: 16px; }
+#pillows-workspace .pw-access form input[hidden] { display: none; }
+#pillows-workspace .pw-access-demo { margin-top: 10px; text-align: center; }
+@media (max-width: 700px) {
+  #pillows-workspace .pw-access-panel { grid-template-columns: 1fr; max-width: 440px; }
+  #pillows-workspace .pw-access-plan { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; }
+  #pillows-workspace .pw-access-plan .pw-hotel-plan-preview { width: 84px; margin: 0; }
+  #pillows-workspace .pw-access-plan span { display: none; }
+}
+
 #pillows-workspace .pw-hotel select { width: 100%; max-width: 280px; background-color: var(--pw-wash); font-weight: 700; }
 
 /* One two-row header below laptop width; navigation stays in one scrollable row. */

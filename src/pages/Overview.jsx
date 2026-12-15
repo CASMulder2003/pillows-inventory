@@ -40,7 +40,7 @@ function SummaryMetric({ value, label, attention = false }) {
 }
 
 // Use the same geometry as the full map; thumbnails add no competing controls.
-function HotelPlanThumbnail({ hotelId, spaces }) {
+export function HotelPlanThumbnail({ hotelId, spaces }) {
   const levels = hotelLevels(hotelId);
   const level = levels.find((item) => item.id === "G") || levels[0];
   const plan = buildFloorPlan(spaces.filter((space) => space.floor === level.id), level, hotelId);
@@ -150,7 +150,7 @@ export function Overview() {
           {areas.map((s) => <Button key={s.id} className="pw-area-link" onClick={() => openSpace(s.id)}>
             <span>{s.name}</span><small>{s.interiorSheet === "VanOost" ? "Van Oost" : s.interiorSheet} ›</small>
           </Button>)}
-          <p className="pw-definition">Save a copy to keep your changes on this device.</p>
+          <p className="pw-definition">Changes stay in this tab. Save a copy to keep them in a private, unencrypted file.</p>
         </section>}
         {(!reviewing || openIssues.length > 0) && <section className="pw-dashboard-attention" aria-label="Needs attention">
           <div className="pw-sectionbar">
