@@ -3,7 +3,7 @@ import { productsForHotel, productById, spaceById } from "../data/inventory.js";
 import { Button, Field, Select, Status, Heading } from "../components/ui.jsx";
 import { PhotoEditor, PhotoGallery } from "../media/Media.jsx";
 import { ProductPicker } from "../components/records.jsx";
-import { dateLabel } from "../app/selectors.js";
+import { dateLabel, itemName } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 
 // Collect a change request here; the inventory model validates the whole batch before saving.
@@ -77,7 +77,7 @@ export function ChangeForm() {
         <Heading
           title={title}
           subtitle={[targets.length === 1 ? labelSpace(targets[0]) : targets.length + " selected spaces",
-            p?.name, p?.hotelId && p.code].filter(Boolean).join(" · ")}
+            p && itemName(p, targets.length === 1 && targets[0]), p?.hotelId && p.code].filter(Boolean).join(" · ")}
         />
       }
       <form className="pw-form" onSubmit={(e) => { e.preventDefault(); if (!photoBusy) save(); }}>

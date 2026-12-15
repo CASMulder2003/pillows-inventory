@@ -3,18 +3,18 @@ import { productById, spaceById } from "../data/inventory.js";
 import { Menu } from "./Menu.jsx";
 import { Button, Field, Table, Empty, Status } from "../components/ui.jsx";
 import { PhotoGallery, ProductThumb } from "../media/Media.jsx";
-import { dateLabel, productMatches } from "../app/selectors.js";
+import { dateLabel, itemName, productMatches } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 
 // Shared record displays keep item names, issue actions and history consistent across screens.
-export function ProductRecord({ id, onOpen, subtitle = true }) {
-  const p = productById(id);
+export function ProductRecord({ id, onOpen, subtitle = true, space }) {
+  const p = productById(id), name = itemName(p, space);
   return (
     <div className="pw-record">
-      <ProductThumb product={p} />
+      <ProductThumb product={p} name={name} />
       <div>
         <Button link onClick={() => onOpen(id)}>
-          {p.name}
+          {name}
         </Button>
         {subtitle && (
           <small>
@@ -65,7 +65,7 @@ export function IssueCard({ issue: i }) {
     <div className="pw-issue-row" key={i.id}>
       <div className="pw-rowtitle">
         <Button link onClick={() => openProduct(i.productId)}>
-          {productById(i.productId).name}
+          {itemName(productById(i.productId), s)}
         </Button>
         <Status value={i.status} />
       </div>
@@ -105,7 +105,7 @@ export function IssueCard({ issue: i }) {
   );
 }
 export function HistoryTable({ rows }) {
-  const { labelSpace, openProduct, openSpace } = useWorkspace();
+  const { data, labelSpace, openProduct, openSpace } = useWorkspace();
   return rows.length ? (
     <Table
       label="Change history"
@@ -125,7 +125,7 @@ export function HistoryTable({ rows }) {
           <td>
             {e.type} {e.qty ? `${e.qty} × ` : ""}
             <Button link onClick={() => openProduct(e.productId)}>
-              {productById(e.productId).name}
+              {itemName(productById(e.productId), spaceById(data, e.spaceId))}
             </Button>
             {e.replacementId && e.replacementId !== e.productId && (
               <small className="pw-muted">
@@ -202,10 +202,10 @@ export function ScopeSummary() {
 // Every inventory row uses the same actions and opens a review form before saving.
 export function InventoryActions({ productId, spaceIds }) {
   const { data, openForm, commit } = useWorkspace();
-  const product = productById(productId);
   const space = spaceIds.length === 1 && spaceById(data, spaceIds[0]);
+  const product = productById(productId), name = itemName(product, space);
   if (space && space.items[productId] === null) {
-    return <Menu label={`Review ${product.name}`} trigger="Review" className="pw-inventory-menu"
+    return <Menu label={`Review ${name}`} trigger="Review" className="pw-inventory-menu"
       items={[
         { id: "count", label: "Record quantity", description: "Confirm how many are in this space",
           onSelect: () => openForm("add", { productId, spaceIds }) },
@@ -221,7 +221,7 @@ export function InventoryActions({ productId, spaceIds }) {
       ["remove", "Remove units", "Reduce the installed quantity"],
     ] : []),
   ];
-  return <Menu label={`Update ${product.name}`} trigger="Update" className="pw-inventory-menu"
+  return <Menu label={`Update ${name}`} trigger="Update" className="pw-inventory-menu"
     items={actions.map(([id, label, description]) => ({ id, label, description,
       danger: id === "remove", onSelect: () => openForm(id, { productId, spaceIds }),
     }))} />;

@@ -28,7 +28,7 @@ export function SpaceDetail() {
     counted = countObjects(s);
   const source = {
     pilot: "Pilot room · Suggested contents",
-    review: "Suggested space match",
+    review: s.namedArea ? "Check items in this space" : "Suggested space match",
     matched: "Listed for this space",
     pending: "Shared specifications available",
   }[s.inventoryStatus];
@@ -107,7 +107,7 @@ export function SpaceDetail() {
                   " · Only confirmed quantities count towards totals."}
               </span>
               <Button link onClick={() => openInteriorSheet(s.interiorSheet)}>
-                View {s.interiorSheet} list
+                {s.namedArea ? "View source list" : `View ${s.interiorSheet} list`}
               </Button>
             </div>
           )}
@@ -130,7 +130,7 @@ export function SpaceDetail() {
               {items.map(([id, n]) => (
                 <tr key={id}>
                   <td>
-                    <ProductRecord id={id} onOpen={openProduct} />
+                    <ProductRecord id={id} space={s} onOpen={openProduct} />
                   </td>
                   <td className="num">{n === null
                     ? <small className="pw-muted">To count</small>

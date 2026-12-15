@@ -167,7 +167,10 @@ function Locations({ product, spaces }) {
       ]}>
         {spaces.map((s) => (
           <tr key={s.id}>
-            <td><Button link onClick={() => openSpace(s.id)}>{labelSpace(s)}</Button></td>
+            <td>
+              <Button link onClick={() => openSpace(s.id)}>{labelSpace(s)}</Button>
+              {s.itemLabels?.[product.id] && <div><small>{s.itemLabels[product.id]}</small></div>}
+            </td>
             <td>{levelName(s.hotelId, s.floor)}</td>
             <td className="num"><LocationCount product={product} space={s} /></td>
             <td className="action-col">{reviewActions(s)}</td>
@@ -202,7 +205,7 @@ export function ProductDetail() {
   const supplier = supplierFor(p.supplierId);
   return (
     <>
-      <Heading title={p.name} subtitle={[p.code, p.category, fromRoom && "From " + fromRoom.name,
+      <Heading title={p.name} subtitle={[p.code, p.category, fromRoom?.itemLabels?.[p.id], fromRoom && "From " + fromRoom.name,
         fromRoom && p.kind === "object" && (roomQty == null ? "Quantity to check" : roomQty + " installed")].filter(Boolean).join(" · ")}
         actions={supplier && <Button onClick={() => openSupplier(supplier.id)}>Supplier details</Button>} />
       {route.scoped && (

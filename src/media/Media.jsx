@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useRef, useState } from "react";
+import React, { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/ui.jsx";
 import samplePhotos from "./sample-photos.json";
 
@@ -27,61 +27,83 @@ export function MediaProvider({ children, initialPhotos = {}, initialProductPhot
   );
 }
 
-export function ProductThumb({ product }) {
-  const { photos, productPhotos } = useMedia(),
-    photo = photos[productPhotos[product.id]?.[0]];
+// The native modal keeps focus inside the viewer and restores it on close.
+function PhotoViewer({ ids, startId, productName, close }) {
+  const { photos } = useMedia();
+  const dialog = useRef(null);
+  const [index, setIndex] = useState(() => ids.indexOf(startId));
+  const photo = photos[ids[index]];
+  const move = (step) => setIndex((i) => (i + step + ids.length) % ids.length);
+  useLayoutEffect(() => {
+    const viewer = dialog.current;
+    viewer.showModal();
+    return () => viewer.close();
+  }, []);
+  return (
+    <dialog ref={dialog} className="pw-photo-viewer" aria-label="Photo viewer"
+      onCancel={close}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) close();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") move(-1);
+        if (e.key === "ArrowRight") move(1);
+      }}>
+      <div className="pw-photo-bar">
+        <span>{productName || photo.name}</span>
+        {ids.length > 1 && <>
+          <Button aria-label="Previous photo" onClick={() => move(-1)}>‹</Button>
+          <span aria-live="polite">{index + 1} / {ids.length}</span>
+          <Button aria-label="Next photo" onClick={() => move(1)}>›</Button>
+        </>}
+        <Button aria-label="Close photo" onClick={close}>×</Button>
+      </div>
+      <img src={photo.src} alt={productName || photo.name} />
+    </dialog>
+  );
+}
+
+function PhotoButton({ ids, index, productName, className = "pw-photo-button" }) {
+  const { photos } = useMedia();
+  const [open, setOpen] = useState(false);
+  const photo = photos[ids[index]];
+  return (
+    <>
+      <button type="button" className={className} aria-haspopup="dialog"
+        aria-label={`Open photo ${index + 1}: ${productName || photo.name}`}
+        onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        <img src={photo.src} alt="" loading="lazy" />
+      </button>
+      {open && <PhotoViewer ids={ids.filter((id) => photos[id])} startId={ids[index]}
+        productName={productName} close={() => setOpen(false)} />}
+    </>
+  );
+}
+
+export function ProductThumb({ product, name = product.name }) {
+  const { photos, productPhotos } = useMedia();
+  const ids = productPhotos[product.id] || [];
+  if (photos[ids[0]]) return <PhotoButton ids={ids} index={0} productName={name} className="pw-thumb" />;
   return (
     <span aria-hidden="true" className={"pw-thumb " + product.id}>
-      {photo ? (
-        <img src={photo.src} alt="" loading="lazy" />
-      ) : product.kind === "finish" && !product.hotelId ? (
-        ""
-      ) : (
-        <span className="pw-no-photo">No photo</span>
-      )}
+      {(product.kind !== "finish" || product.hotelId) && <span className="pw-no-photo">No photo</span>}
     </span>
   );
 }
 
 export function PhotoGallery({ ids = [], large = false, productName }) {
-  const { photos } = useMedia(),
-    [open, setOpen] = useState(null);
+  const { photos } = useMedia();
   if (!ids.length) return null;
-  const expanded = photos[open];
-  // The same workbook photograph can illustrate several catalogue variants.
-  const caption = (id) => productName ? productName + " · Image " + (ids.indexOf(id) + 1) : photos[id]?.name;
   return (
     <div className={"pw-photo-gallery " + (large ? "large" : "")}>
       <div className="pw-photo-strip">
-        {ids.map((id, index) => {
-          const photo = photos[id];
-          return photo ? (
-            <button
-              key={id}
-              type="button"
-              className="pw-photo-button"
-              aria-label={`Open photo ${index + 1}: ${productName || photo.name}`}
-              aria-expanded={open === id}
-              onClick={() => setOpen(open === id ? null : id)}
-            >
-              <img src={photo.src} alt={caption(id)} loading="lazy" />
-            </button>
-          ) : (
-            <span key={id} className="pw-photo-unavailable">
-              Photo from a previous preview session
-            </span>
-          );
-        })}
+        {ids.map((id, index) => photos[id] ? (
+          <PhotoButton key={id} ids={ids} index={index} productName={productName} />
+        ) : (
+          <span key={id} className="pw-photo-unavailable">Photo from a previous preview session</span>
+        ))}
       </div>
-      {expanded && (
-        <div className="pw-photo-expanded">
-          <div className="pw-sectionbar">
-            <span>{caption(open)}</span>
-            <Button onClick={() => setOpen(null)}>Close photo</Button>
-          </div>
-          <img src={expanded.src} alt={caption(open)} />
-        </div>
-      )}
     </div>
   );
 }
@@ -176,7 +198,7 @@ export function PhotoEditor({ ids, onChange, onBusy = () => {}, limit = 3, produ
         {ids.map((id, index) => (
           <div key={id}>
             {photos[id] ? (
-              <img src={photos[id].src} alt={productName || photos[id].name} />
+              <PhotoButton ids={ids} index={index} productName={productName} />
             ) : (
               <span>Preview photo unavailable</span>
             )}

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { reviewKey, sealReview, decryptReview } from "./reviewKey.js";
+import { itemName, matchingSpaces } from "../app/selectors.js";
+import { buildAmsterdamPlan } from "./amsterdam.js";
 import {
   aggregate, applyChange, catalogueRows, getScope, openInterior,
   productById, productsForHotel, spaceById, suppliers,
@@ -38,6 +40,29 @@ function reviewFile() {
     photos: {}, changes: [],
   };
 }
+
+test("reception and valet have distinct labels, searches and counts for a shared item", () => {
+  const file = reviewFile();
+  const front = "ams-G-front-corridor", hall = "ams-G-entrance";
+  const place = (label) => ({ sheet: "Reception", status: "review", products: [lamp], itemLabels: { [lamp]: label } });
+  file.placements = { [front]: place("Front lamp"), [hall]: place("Hall lamp") };
+  const { data } = openInterior(JSON.stringify(file));
+  const spaces = getScope(data, "ams");
+  assert.equal(matchingSpaces(spaces, "reception")[0].id, front);
+  assert.equal(matchingSpaces(spaces, "main corridor")[0].id, front);
+  assert.equal(matchingSpaces(spaces, "valet")[0].id, hall);
+  assert.ok(!matchingSpaces(spaces, "reception").some((s) => s.id === hall));
+  const plan = buildAmsterdamPlan(spaces, "G");
+  assert.equal(plan.shapes.find((s) => s.spaceId === front).shortLabel, "Reception");
+  assert.equal(plan.shapes.find((s) => s.spaceId === hall).shortLabel, "Valet");
+  assert.equal(itemName(productById(lamp), spaceById(data, front)), "Front lamp");
+  assert.equal(itemName(productById(lamp), spaceById(data, hall)), "Hall lamp");
+  const edited = applyChange(data, { action: "add", spaceIds: [hall], productId: lamp, qty: 1 });
+  const totals = aggregate(edited, [front, hall]);
+  assert.equal(totals.length, 1);
+  assert.equal(totals[0].quantity, 1);
+  assert.equal(totals[0].uncounted, 1);
+});
 
 test("suggestions leave counts unknown and unplaced items stay at hotel level", () => {
   const { data } = openInterior(JSON.stringify(reviewFile()));

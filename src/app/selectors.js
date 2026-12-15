@@ -32,6 +32,26 @@ export const dateLabel = (date) =>
     month: "short",
   });
 
+// Prefer direct name matches over secondary matches such as Wellness reception.
+// A worksheet can cover several distinct spaces, so use their operational names first.
+export function matchingSpaces(spaces, query, extra = () => "") {
+  const q = query.trim().toLowerCase();
+  if (!q) return spaces;
+  const words = q.split(/\s+/);
+  const rank = (s) => {
+    const name = s.name.toLowerCase();
+    if (name === q || (s.namedArea && s.sourceName?.toLowerCase() === q)) return 3;
+    if (name.startsWith(q)) return 2;
+    return Number(name.includes(q));
+  };
+  return spaces.filter((s) => {
+    const text = [s.name, s.namedArea ? s.sourceName : s.interiorSheet, extra(s)].join(" ").toLowerCase();
+    return words.every((word) => text.includes(word));
+  }).sort((a, b) => rank(b) - rank(a));
+}
+
+export const itemName = (product, space) => space?.itemLabels?.[product.id] || product.name;
+
 // Search uses the same product fields in the header and catalogue.
 export function productMatches(product, query) {
   const search = [product, ...(product.components || [])].flatMap((p) => [

@@ -3,7 +3,7 @@ import { Button, Empty, Heading } from "../components/ui.jsx";
 import { IssueCard, HistoryTable } from "../components/records.jsx";
 import { FloorPlan } from "../map/FloorPlan.jsx";
 import { buildFloorPlan } from "../map/geometry.js";
-import { initialFilters } from "../app/selectors.js";
+import { initialFilters, levelName } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 import { ReviewFiles } from "../components/ReviewFiles.jsx";
 
@@ -148,7 +148,8 @@ export function Overview() {
           <p className="pw-definition">The room list is shared. Check each suggestion before counting it. {recorded > 0 && <strong>{recorded} units recorded across the hotel.</strong>}</p>
           <h3>Other spaces to check</h3>
           {areas.map((s) => <Button key={s.id} className="pw-area-link" onClick={() => openSpace(s.id)}>
-            <span>{s.name}</span><small>{s.interiorSheet === "VanOost" ? "Van Oost" : s.interiorSheet} ›</small>
+            <span>{s.name}</span><small>{s.namedArea ? levelName(s.hotelId, s.floor) :
+              s.interiorSheet === "VanOost" ? "Van Oost" : s.interiorSheet} ›</small>
           </Button>)}
           <p className="pw-definition">Changes stay in this tab. Save a copy to keep them in a private, unencrypted file.</p>
         </section>}

@@ -10,7 +10,7 @@ import {
   Heading,
 } from "../components/ui.jsx";
 import { FloorPlan } from "../map/FloorPlan.jsx";
-import { initialFilters, levelName } from "../app/selectors.js";
+import { initialFilters, levelName, matchingSpaces } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 
 // List and plan are two views of the same spaces and selection.
@@ -52,12 +52,11 @@ export function Spaces() {
       Object.values(s.items).some((n) => n === null || n > 0);
     return filter.type === "all" || s.type === filter.type;
   }
-  const visible = hotelSpaces
+  const visible = matchingSpaces(hotelSpaces, filter.query)
     .filter(
       (s) =>
         (filter.floor === "all" || s.floor === filter.floor) &&
-        matchesType(s) &&
-        [s.name, s.interiorSheet].filter(Boolean).join(" ").toLowerCase().includes(filter.query.trim().toLowerCase()),
+        matchesType(s),
     )
     .sort(
       (a, b) =>
@@ -295,7 +294,7 @@ export function Spaces() {
                         }}
                       >
                         {s.type}{s.inventoryStatus === "pilot" ? " · Pilot" :
-                          s.interiorSheet && s.inventoryStatus !== "pending" ? ` · ${s.interiorSheet}` : ""}
+                          !s.namedArea && s.interiorSheet && s.inventoryStatus !== "pending" ? ` · ${s.interiorSheet}` : ""}
                       </small>
                     </td>
                     <td>{levelName(s.hotelId, s.floor)}</td>

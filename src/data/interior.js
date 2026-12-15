@@ -37,6 +37,8 @@ export function readInterior(text) {
   for (const [id, entry] of Object.entries(pack.placements)) {
     check(validId(id) && typeof entry.sheet === "string" && ["pilot", "matched", "review", "pending"].includes(entry.status) &&
       entry.products.every((productId) => ids.has(productId)));
+    check(Object.entries(entry.itemLabels || {}).every(([productId, label]) =>
+      entry.products.includes(productId) && typeof label === "string" && label.trim()));
   }
   check(Array.isArray(pack.changes) && pack.changes.length < 10000);
   for (const change of pack.changes) {
@@ -55,6 +57,7 @@ export function populateSpaces(spaces, pack) {
     s.finishes = [];
     s.inventoryStatus = "pending";
     s.interiorSheet = "";
+    s.itemLabels = {};
   }
   const catalogue = new Map(pack.products.map((p) => [p.id, p]));
   for (const [id, entry] of Object.entries(pack.placements)) {
@@ -62,6 +65,8 @@ export function populateSpaces(spaces, pack) {
     if (!s) throw new Error("The inventory references an unknown Amsterdam space.");
     s.inventoryStatus = entry.status;
     s.interiorSheet = entry.sheet;
+    // A single specification can have a different role in each room.
+    s.itemLabels = entry.itemLabels || {};
     for (const productId of new Set(entry.products)) {
       const p = catalogue.get(productId);
       if (p.kind === "object") s.items[p.id] = null;

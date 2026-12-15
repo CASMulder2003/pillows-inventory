@@ -6,9 +6,18 @@ import display from "./amsterdam-display.json" with { type: "json" };
 // Coordinates are traced from the supplied drawings. They are data, not UI code.
 // Keep original room identifiers; floor numbering and room numbering are independent.
 const order = ["B2", "LG", "G", "M", "1", "2", "3", "R"];
+// Use the hotel's operational names in the app. Preserve the drawing names,
+// polygons and stable IDs so searches and existing records still work.
+const operationalNames = {
+  "ams-G-front-corridor": { name: "Reception corridor", shortLabel: "Reception" },
+  "ams-G-entrance": { name: "Entrance hall (valet)", shortLabel: "Valet" },
+};
 // Display walls are generated separately; source coordinates remain available for review.
 export const amsterdamDrawings = [...lower, ...ground, ...upper]
-  .map((level) => ({ ...level, ...display.levels[level.id] }))
+  .map((level) => ({
+    ...level, ...display.levels[level.id],
+    spaces: level.spaces.map((s) => operationalNames[s.id] ? { ...s, ...operationalNames[s.id] } : s),
+  }))
   .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 export const amsterdamLevels = amsterdamDrawings.map((level) => ({
   id: level.id, label: level.label, shortLabel: level.shortLabel,
@@ -40,7 +49,7 @@ export function createAmsterdamSpaces() {
     const sourceNote = noteText(record);
     return {
       id: record.id, hotelId: "ams", name: record.name, floor: level.id,
-      type: record.type, verified: null,
+      type: record.type, verified: null, namedArea: Boolean(operationalNames[record.id]),
       sourceName: record.sourceName, sourceCode: record.drawingCode || null,
       sourceArea: typeof record.area === "number" ? record.area : null,
       sourceDrawing: level.sourceDrawing, sourceDate: level.sourceDate,

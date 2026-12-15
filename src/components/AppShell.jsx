@@ -1,9 +1,8 @@
-import { productMatches } from "../app/selectors.js";
+import { levelName, matchingSpaces, names, productMatches } from "../app/selectors.js";
 import { HotelSelector } from "./HotelSelector.jsx";
 import { AccountMenu } from "../components/Account.jsx";
 import { ReviewFiles } from "./ReviewFiles.jsx";
 import { Button, Icon } from "../components/ui.jsx";
-import { levelName, names } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 
 // The shared shell owns hotel switching, global search and navigation for every screen.
@@ -36,7 +35,7 @@ export function AppShell({ children }) {
   } = useWorkspace();
   const q = globalQuery.trim().toLowerCase(),
     searchSpaces = q
-      ? hotelSpaces.filter((s) => [s.name, s.interiorSheet].some((text) => text?.toLowerCase().includes(q))).slice(0, 4)
+      ? matchingSpaces(hotelSpaces, q).slice(0, 4)
       : [],
     searchProducts = q
       ? catalogueProducts

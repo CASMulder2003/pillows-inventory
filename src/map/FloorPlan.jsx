@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { hotelLevels } from "../data/inventory.js";
+import { matchingSpaces } from "../app/selectors.js";
 import { buildFloorPlan } from "./geometry.js";
 import { Button } from "../components/ui.jsx";
 import { useMapCamera } from "./useMapCamera.js";
@@ -18,7 +19,7 @@ function spaceCategory(space) {
 function roomLabel(shape, space, font, zoom, sourceBased) {
   const label = shape.shortLabel || space.name.replace(/^Room\s+/i, "");
   if (!sourceBased) return [label];
-  if (space.type === "Corridor" && zoom < 1.8) return [];
+  if (space.type === "Corridor" && !space.namedArea && zoom < 1.8) return [];
   const bounds = shape.bounds;
   const availableWidth = Math.max(0, 2 * Math.min(
     shape.x - bounds.x,
@@ -99,13 +100,7 @@ export function FloorPlan({
     return l ? `${l.buildingLabel} · ${l.label}` : s.floor;
   };
   const matches = q
-    ? spaces.filter((s) =>
-        q
-          .split(/\s+/)
-          .every((word) =>
-            `${s.name} ${s.type} ${labelFor(s)}`.toLowerCase().includes(word),
-          ),
-      )
+    ? matchingSpaces(spaces, q, (s) => `${s.type} ${labelFor(s)}`)
     : floorSpaces;
   const pageSize = compact ? 6 : 8;
   const pageCount = Math.max(1, Math.ceil(matches.length / pageSize)),
