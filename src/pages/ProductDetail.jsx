@@ -3,7 +3,8 @@ import { suppliers, productById, spaceById, aggregate } from "../data/inventory.
 import { Button, Table, Empty, Heading, Field, Select } from "../components/ui.jsx";
 import { HistoryTable, InventoryActions } from "../components/records.jsx";
 import { ProductPhotos } from "../media/Media.jsx";
-import { levelName } from "../app/selectors.js";
+import { SpecificationForm } from "../changes/SpecificationForm.jsx";
+import { levelName, matchingSpaces } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 import { SupplierContact, Website } from "./Suppliers.jsx";
 
@@ -42,39 +43,40 @@ function Components({ parts, openSupplier }) {
   );
 }
 
-function EditSpecification({ product, close }) {
-  const { review, updateProduct, setNotice } = useWorkspace();
-  const [draft, setDraft] = useState(product);
-  const set = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
-  function save(e) {
+// Reuse the normal room forms for quantities, surface details and history.
+function Placement({ product, ids, close }) {
+  const { data, openForm, visit } = useWorkspace();
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState("");
+  const scope = new Set(ids);
+  const choices = matchingSpaces(data.spaces.filter((s) => scope.has(s.id)), query);
+  const destination = choices.length === 1 ? choices[0] : choices.find((s) => s.id === selected);
+  const installed = destination?.items[product.id];
+  function choose(e) {
     e.preventDefault();
-    updateProduct({ ...draft, name: draft.name.trim() });
-    setNotice("Specification updated in every linked space. Save a copy to keep your changes.");
-    close();
+    if (!destination) return;
+    const spaceId = destination.id;
+    if (product.kind === "finish") visit({ page: "finish", spaceId, productId: product.id });
+    else openForm("add", { productId: product.id, spaceIds: [spaceId] });
   }
   return (
-    <form className="pw-form" onSubmit={save}>
-      <h2>Edit specification</h2>
-      <p>Changes apply to every space using this item. To change one room, edit its contents or finishes there.</p>
+    <form className="pw-form-preview" onSubmit={choose} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
       <div className="pw-form-grid">
-        {[["name", "Name"], ["code", "Reference"], ["dimensions", "Dimensions"],
-          ["colour", "Colour"], ["finish", "Finish"]].map(([key, label]) =>
-          <Field key={key} label={label}>
-            <input aria-label={label} value={draft[key] || ""} required={key === "name"}
-              onChange={(e) => set(key, e.target.value)} />
-          </Field>)}
-        <Field label="Supplier">
-          <Select label="Supplier" value={draft.supplierId} onChange={(id) => set("supplierId", id)}
-            options={review.pack.suppliers.map((s) => [s.id, s.name])} />
+        <Field label="Find a space">
+          <input type="search" autoFocus placeholder="Room number or name" value={query}
+            onChange={(e) => { setQuery(e.target.value); setSelected(""); }} />
+        </Field>
+        <Field label="Destination">
+          <Select label="Destination" value={destination?.id || ""} onChange={setSelected} options={[
+            ["", choices.length ? "Choose a space" : "No spaces found"],
+            ...choices.map((s) => [s.id, s.name + " · " + levelName(s.hotelId, s.floor)]),
+          ]} />
         </Field>
       </div>
-      <Field label="Description">
-        <textarea aria-label="Description" value={draft.description || ""}
-          onChange={(e) => set("description", e.target.value)} />
-      </Field>
-      <div className="pw-actions">
-        <Button type="submit" primary disabled={!draft.name.trim()}>Save specification</Button>
+      <div className="pw-actions pw-product-locations">
+        <Button type="submit" primary disabled={!destination}>Continue</Button>
         <Button onClick={close}>Cancel</Button>
+        {installed > 0 && <span className="pw-muted">{installed} already installed</span>}
       </div>
     </form>
   );
@@ -83,22 +85,21 @@ function EditSpecification({ product, close }) {
 function Specification({ product: p, row, openSupplier }) {
   const { setRoute } = useWorkspace();
   const [editing, setEditing] = useState(false);
-  const imported = p.hotelId === "ams";
-  if (editing) return <EditSpecification product={p} close={() => setEditing(false)} />;
   return (
     <div className="pw-detail-grid">
       <section>
         <div className="pw-sectionbar">
           <h2>{p.kind === "finish" ? "Finish" : "Product"} specification</h2>
-          {imported && <Button onClick={() => setEditing(true)}>Edit specification</Button>}
+          {p.hotelId && <Button aria-haspopup="dialog" onClick={() => setEditing(true)}>Edit specification</Button>}
         </div>
+        {editing && <SpecificationForm product={p} close={() => setEditing(false)} />}
         <div className="pw-product-sheet">
           <ProductPhotos key={p.id} product={p} />
           <div>
             {p.description && <p className="pw-product-description">{p.description}</p>}
             <dl className="pw-specs">
               <dt>Reference</dt><dd>{p.code || "Not recorded"}</dd>
-              {p.dimensions && <><dt>{p.kind === "finish" && !imported ? "Pack size" : "Dimensions"}</dt><dd>{p.dimensions}</dd></>}
+              {p.dimensions && <><dt>{p.kind === "finish" && !p.hotelId ? "Pack size" : "Dimensions"}</dt><dd>{p.dimensions}</dd></>}
               {p.surface && <><dt>Surface</dt><dd>{p.surface}</dd></>}
               {p.colour && <><dt>Colour</dt><dd>{p.colour}</dd></>}
               {p.finish && <><dt>Finish</dt><dd>{p.finish}</dd></>}
@@ -107,8 +108,7 @@ function Specification({ product: p, row, openSupplier }) {
               {p.website && <><dt>Product link</dt><dd><Website url={p.website} /></dd></>}
             </dl>
             {typeof p.notes === "string" && p.notes && <p className="pw-definition">{p.notes}</p>}
-            {imported ? <SourceRows sources={p.sources} /> :
-              <p className="pw-definition">Illustrative products and photographs.</p>}
+            <SourceRows sources={p.sources} />
           </div>
         </div>
         <Components parts={p.components} openSupplier={openSupplier} />
@@ -119,8 +119,6 @@ function Specification({ product: p, row, openSupplier }) {
           onClick={() => setRoute((r) => ({ ...r, tab: "locations", locationHotel: null }))}>
           View all locations
         </Button>}
-        {p.hotelId && !row?.spaceIds.length &&
-          <p className="pw-definition">Listed in the interior inventory. No space is linked in this view.</p>}
       </aside>
     </div>
   );
@@ -148,7 +146,7 @@ function Locations({ product, spaces }) {
       </Button>);
     return <InventoryActions productId={product.id} spaceIds={[s.id]} />;
   }
-  if (!spaces.length) return <Empty title="No linked spaces" text="Add this item from a space when its location is known." />;
+  if (!spaces.length) return <Empty title="No linked spaces" text="This specification has no recorded location in this view." />;
   return (
     <>
       <div className="pw-sectionbar">
@@ -193,6 +191,7 @@ function Quantity({ product, row, spaces }) {
 }
 
 export function ProductDetail() {
+  const [placing, setPlacing] = useState(false);
   const { allowedHotels, data, hotelId, hotelSpaceIds, route, setRoute, trail, visit, wholeScope } = useWorkspace();
   const p = productById(route.id);
   const ids = (route.all ? hotelSpaceIds : route.scope || hotelSpaceIds).filter((id) => hotelSpaceIds.includes(id));
@@ -207,7 +206,12 @@ export function ProductDetail() {
     <>
       <Heading title={p.name} subtitle={[p.code, p.category, fromRoom?.itemLabels?.[p.id], fromRoom && "From " + fromRoom.name,
         fromRoom && p.kind === "object" && (roomQty == null ? "Quantity to check" : roomQty + " installed")].filter(Boolean).join(" · ")}
-        actions={supplier && <Button onClick={() => openSupplier(supplier.id)}>Supplier details</Button>} />
+        actions={<>
+          {supplier && <Button onClick={() => openSupplier(supplier.id)}>Supplier details</Button>}
+          {(hotelId !== "all" || p.hotelId) && <Button primary aria-expanded={placing} onClick={() => setPlacing(!placing)}>Place in space</Button>}
+        </>} />
+      {placing && <Placement product={p} ids={ids.filter((id) => !p.hotelId || spaceById(data, id).hotelId === p.hotelId)}
+        close={() => setPlacing(false)} />}
       {route.scoped && (
         <div className="pw-batch">
           <strong>{route.all ? wholeScope : "Catalogue scope"} · {locs.length} locations</strong>
@@ -232,7 +236,7 @@ export function ProductDetail() {
           <>
             {hotelId === "all" && (
               <Table label="Item totals by hotel" head={["Hotel", "Quantity / use", { label: "Spaces", className: "num" }, "Locations"]}>
-                {allowedHotels.filter((h) => !p.hotelId || h.id === p.hotelId).map((h) => {
+                {allowedHotels.filter((h) => p.hotelId ? h.id === p.hotelId : h.id !== "ams").map((h) => {
                   const inHotel = locs.filter((s) => s.hotelId === h.id);
                   const total = aggregate(data, inHotel.map((s) => s.id)).find((r) => r.productId === p.id);
                   return (

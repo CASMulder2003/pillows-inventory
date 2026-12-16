@@ -45,7 +45,8 @@ export function matchingSpaces(spaces, query, extra = () => "") {
     return Number(name.includes(q));
   };
   return spaces.filter((s) => {
-    const text = [s.name, s.namedArea ? s.sourceName : s.interiorSheet, extra(s)].join(" ").toLowerCase();
+    const text = [s.name, s.mapLabel, ...(s.aliases || []), s.namedArea ? s.sourceName : s.interiorSheet,
+      s.sourceCode, extra(s)].join(" ").toLowerCase();
     return words.every((word) => text.includes(word));
   }).sort((a, b) => rank(b) - rank(a));
 }

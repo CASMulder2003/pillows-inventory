@@ -28,7 +28,7 @@ export function SupplierContact({ supplier }) {
       {supplier?.phone && supplier.phone !== "Not recorded" && <p>Phone · {supplier.phone}</p>}
       {supplier?.orderNote && <p>{supplier.orderNote}</p>}
       {supplier?.hotelId && !supplier.contact && !supplier.email && !supplier.phone &&
-        <p className="pw-muted">Ordering contact not recorded in the interior list.</p>}
+        <p className="pw-muted">Ordering contact not recorded.</p>}
     </div>
   );
 }
@@ -48,7 +48,7 @@ export function Suppliers() {
     const { supplier, items } = record;
     return (
       <>
-        <Heading title={supplier.name} subtitle={supplier.hotelId ? "Amsterdam · Interior list" : "Example supplier"} />
+        <Heading title={supplier.name} subtitle="Supplier" />
         <div className="pw-detail-grid">
           <section>
             <div className="pw-sectionbar"><h2>Linked products</h2><span>{items.length}</span></div>

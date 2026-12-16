@@ -17,9 +17,10 @@ function spaceCategory(space) {
 // Keep labels within their room at the current scale. Small spaces retain their
 // accessible name and hover title even when their visible label needs more zoom.
 function roomLabel(shape, space, font, zoom, sourceBased) {
-  const label = shape.shortLabel || space.name.replace(/^Room\s+/i, "");
+  const renamed = space.mapLabel || space.aliases?.length;
+  const label = space.mapLabel || (!renamed && shape.shortLabel) || space.name.replace(/^Room\s+/i, "");
   if (!sourceBased) return [label];
-  if (space.type === "Corridor" && !space.namedArea && zoom < 1.8) return [];
+  if (!renamed && space.type === "Corridor" && !space.namedArea && zoom < 1.8) return [];
   const bounds = shape.bounds;
   const availableWidth = Math.max(0, 2 * Math.min(
     shape.x - bounds.x,
@@ -34,7 +35,7 @@ function roomLabel(shape, space, font, zoom, sourceBased) {
   if (characters < 3 || maxLines < 1) return [];
 
   const lines = [];
-  for (const part of shape.labelLines || [label]) {
+  for (const part of (!renamed && shape.labelLines) || [label]) {
     for (const word of part.split(/\s+/)) {
       if (word.length > characters) return [];
       const last = lines.length - 1;
@@ -67,7 +68,7 @@ export function FloorPlan({
   const currentHotel = hotelId === "all" ? "ams" : hotelId;
   const levels = hotelLevels(currentHotel),
     level = levels.find((l) => l.id === floor) || levels[0];
-  const spaces = data.spaces.filter((s) => s.hotelId === currentHotel),
+  const spaces = data.spaces.filter((s) => s.hotelId === currentHotel && !s.unmapped),
     floorSpaces = spaces.filter((s) => s.floor === level.id);
   const plan = buildFloorPlan(floorSpaces, level, currentHotel);
   const [listOpen, setListOpen] = useState(false);

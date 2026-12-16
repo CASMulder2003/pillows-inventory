@@ -1,6 +1,10 @@
+import { useState } from "react";
 import { hotelLevels, isActiveIssue, countObjects } from "../data/inventory.js";
+import { SpaceForm } from "../changes/SpaceForm.jsx";
 import {
   Button,
+  Icon,
+  MoreFilters,
   Field,
   Select,
   Table,
@@ -45,9 +49,10 @@ export function Spaces() {
     view,
   } = useWorkspace();
   const imported = hotelSpaces.some((s) => "interiorSheet" in s);
+  const [editor, setEditor] = useState(null);
   function matchesType(s) {
     if (filter.type === "unverified") return !s.verified;
-    if (filter.type === "pilot") return s.inventoryStatus === "pilot";
+    if (filter.type === "unmapped") return s.unmapped;
     if (filter.type === "populated") return s.finishes.length > 0 ||
       Object.values(s.items).some((n) => n === null || n > 0);
     return filter.type === "all" || s.type === filter.type;
@@ -106,6 +111,7 @@ export function Spaces() {
                   Floor plan
                 </Button>
               </div>
+              <Button primary onClick={() => setEditor({})}>Add space</Button>
               {view === "plan" && (
                 <Button
                   aria-pressed={selectMode}
@@ -118,6 +124,7 @@ export function Spaces() {
           }
         />
       }
+      {editor && <SpaceForm space={editor.space} close={() => setEditor(null)} />}
       {selected.length > 0 && (
         <div className="pw-batch">
           <strong>
@@ -127,15 +134,15 @@ export function Spaces() {
           <Button primary onClick={selectedTotals}>
             View combined totals
           </Button>
-          {imported && <Button onClick={() => openForm("add", { spaceIds: selected })}>
+          <Button onClick={() => openForm("add", { spaceIds: selected })}>
             Add item to selection
-          </Button>}
+          </Button>
           <Button onClick={() => setSelected([])}>Clear selection</Button>
         </div>
       )}
       {view === "list" ? (
         <>
-          <div className="pw-toolbar">
+          <div className="pw-toolbar pw-list-toolbar">
             <Field label="Find a space" className="search">
               <input
                 type="search"
@@ -144,54 +151,56 @@ export function Spaces() {
                 onChange={(e) => setFilter("query", e.target.value)}
               />
             </Field>
-            <Field label="Floor">
-              <Select
-                label="Space floor"
-                value={filter.floor}
-                onChange={(v) => setFilter("floor", v)}
-                options={[
-                  ["all", "All levels"],
-                  ...hotelLevels(hotelId).map((l) => [
-                    l.id,
-                    levelName(hotelId, l.id),
-                  ]),
-                ]}
-              />
-            </Field>
-            <Field label="Space type">
-              <Select
-                label="Space type"
-                value={filter.type}
-                onChange={(v) => setFilter("type", v)}
-                options={[
-                  ["all", "All types"],
-                  ...(imported ? [["populated", "With inventory"], ["pilot", "Pilot rooms"]] : []),
-                  ["Guest room", "Guest rooms"],
-                  ["Corridor", "Corridors"],
-                  ["Service", "Service spaces"],
-                  ["Public space", "Public spaces"],
-                  ["Outdoor", "Outdoor and roof zones"],
-                  ["unverified", "Not verified"],
-                ]}
-              />
-            </Field>
-            <Button
-              quiet
-              onClick={() =>
-                setFilters((x) => ({
-                  ...x,
-                  spaces: {
-                    ...initialFilters.spaces,
-                  },
-                }))
-              }
-            >
-              Clear filters
-            </Button>
+            <MoreFilters values={[filter.floor, filter.type]}>
+              <Field label="Floor">
+                <Select
+                  label="Space floor"
+                  value={filter.floor}
+                  onChange={(v) => setFilter("floor", v)}
+                  options={[
+                    ["all", "All levels"],
+                    ...hotelLevels(hotelId).map((l) => [
+                      l.id,
+                      levelName(hotelId, l.id),
+                    ]),
+                  ]}
+                />
+              </Field>
+              <Field label="Space type">
+                <Select
+                  label="Space type"
+                  value={filter.type}
+                  onChange={(v) => setFilter("type", v)}
+                  options={[
+                    ["all", "All types"],
+                    ["populated", "With inventory"],
+                    ...(hotelSpaces.some((s) => s.unmapped) ? [["unmapped", "Off plan"]] : []),
+                    ["Guest room", "Guest rooms"],
+                    ["Corridor", "Corridors"],
+                    ["Service", "Service spaces"],
+                    ["Public space", "Public spaces"],
+                    ["Outdoor", "Outdoor and roof zones"],
+                    ["unverified", "Not verified"],
+                  ]}
+                />
+              </Field>
+              <Button
+                quiet
+                onClick={() =>
+                  setFilters((x) => ({
+                    ...x,
+                    spaces: {
+                      ...initialFilters.spaces,
+                    },
+                  }))
+                }
+              >
+                Clear filters
+              </Button>
+            </MoreFilters>
           </div>
           <div className="pw-results">
-            <span>{visible.length} matching spaces</span>
-            <span>Open a name · Select checkboxes for combined totals</span>
+            <span>{visible.length} matching {visible.length === 1 ? "space" : "spaces"}</span>
           </div>
           {visible.length ? (
             <Table
@@ -237,7 +246,7 @@ export function Spaces() {
                     </Button>
                   ),
                 },
-                "Floor",
+                { label: "Floor", className: "pw-large-floor" },
                 {
                   label: (
                     <Button
@@ -261,6 +270,7 @@ export function Spaces() {
                   label: "Condition",
                   className: "optional",
                 },
+                { label: "Edit", className: "pw-edit-col" },
               ]}
             >
               {visible.map((s) => {
@@ -293,11 +303,11 @@ export function Spaces() {
                           display: "block",
                         }}
                       >
-                        {s.type}{s.inventoryStatus === "pilot" ? " · Pilot" :
-                          !s.namedArea && s.interiorSheet && s.inventoryStatus !== "pending" ? ` · ${s.interiorSheet}` : ""}
+                        {s.type}{s.unmapped ? " · Off plan" : ""}
+                        <span className="pw-small-floor">{levelName(s.hotelId, s.floor)}</span>
                       </small>
                     </td>
-                    <td>{levelName(s.hotelId, s.floor)}</td>
+                    <td className="pw-large-floor">{levelName(s.hotelId, s.floor)}</td>
                     <td className="num">
                       {countObjects(s) || (imported ? "—" : 0)}
                       {toCount > 0 && <div><small>{toCount} to count</small></div>}
@@ -320,6 +330,11 @@ export function Spaces() {
                           {n} issue{n === 1 ? "" : "s"}
                         </small>
                       )}
+                    </td>
+                    <td className="pw-edit-col">
+                      <Button quiet aria-label={`Edit ${labelSpace(s)}`} onClick={() => setEditor({ space: s })}>
+                        <Icon name="edit" />
+                      </Button>
                     </td>
                   </tr>
                 );
@@ -356,11 +371,6 @@ export function Spaces() {
             selectMode={selectMode}
             onSelect={toggle}
           />
-          <p className="pw-definition">
-            {selectMode
-              ? "Select room shapes, then view their combined catalogue totals."
-              : "Click a room to open its record."}
-          </p>
         </>
       )}
     </>

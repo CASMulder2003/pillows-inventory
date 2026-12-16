@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { SpaceForm } from "../changes/SpaceForm.jsx";
 import {
   hotels,
   productById,
@@ -5,9 +7,10 @@ import {
   isActiveIssue,
   countObjects,
 } from "../data/inventory.js";
-import { Button, Table, Heading } from "../components/ui.jsx";
+import { Button, Table, Heading, Icon } from "../components/ui.jsx";
 import {
   ProductRecord,
+  QuantityEditor,
   InventoryActions,
   IssueCard,
   HistoryTable,
@@ -17,8 +20,9 @@ import { useWorkspace } from "../app/WorkspaceContext.jsx";
 
 // Each room owns its finish applications, even when products are shared.
 export function SpaceDetail() {
-  const { commit, data, labelSpace, openForm, openInteriorSheet, openProduct, route, setRoute, visit } =
+  const { commit, data, labelSpace, openForm, openInteriorSheet, openProduct, route, setRoute, visit, showOnPlan } =
     useWorkspace();
+  const [editing, setEditing] = useState(false);
   const s = spaceById(data, route.id),
     issues = data.issues.filter((i) => i.spaceId === s.id && isActiveIssue(i)),
     items = Object.entries(s.items).filter(([, n]) => n === null || n > 0),
@@ -26,18 +30,18 @@ export function SpaceDetail() {
     pendingFinishes = s.finishes.filter((f) => f.provisional).length,
     confirmedFinishes = s.finishes.length - pendingFinishes,
     counted = countObjects(s);
-  const source = {
-    pilot: "Pilot room · Suggested contents",
-    review: s.namedArea ? "Check items in this space" : "Suggested space match",
-    matched: "Listed for this space",
-    pending: "Shared specifications available",
-  }[s.inventoryStatus];
   return (
     <div className="pw-space-detail">
       <Heading
         title={s.name}
-        subtitle={`${s.type} · ${levelName(s.hotelId, s.floor)} · ${hotels.find((h) => h.id === s.hotelId).name}`}
+        subtitle={`${s.type} · ${levelName(s.hotelId, s.floor)} · ${hotels.find((h) => h.id === s.hotelId).name}${s.unmapped ? " · Off plan" : ""}`}
+        actions={<>
+          {!s.unmapped && <Button onClick={() => showOnPlan(s)}>Show on plan</Button>}
+          <Button primary onClick={() => setEditing(true)}><Icon name="edit" /> Edit space</Button>
+        </>}
       />
+      {editing && <SpaceForm space={s} close={() => setEditing(false)} />}
+      {s.notes && <p className="pw-space-notes">{s.notes}</p>}
       <div className="pw-room-header-meta">
         <div className="pw-room-counts">
           {"interiorSheet" in s ? (
@@ -66,8 +70,8 @@ export function SpaceDetail() {
                 {` · ${s.sourceDrawing}`}
               </p>
               {s.sourceNote && <p>{s.sourceNote}</p>}
-              {!("interiorSheet" in s) && <p>{s.inventoryStatus === "sample" ? "Example inventory — specifications still to be supplied." : "Inventory awaiting the hotel’s material list."}</p>}
             </>}
+            {s.interiorSheet && <Button link onClick={() => openInteriorSheet(s.interiorSheet)}>View source list</Button>}
           </div>
         </details>
       </div>
@@ -99,18 +103,6 @@ export function SpaceDetail() {
         <HistoryTable rows={data.history.filter((e) => e.spaceId === s.id)} />
       ) : (
         <div className="pw-room-layout">
-          {s.interiorSheet && (
-            <div className="pw-record-review" style={{ gridColumn: "1 / -1", margin: 0, padding: 0 }}>
-              <span>
-                <strong>{source}</strong>
-                {(uncounted > 0 || pendingFinishes > 0) &&
-                  " · Only confirmed quantities count towards totals."}
-              </span>
-              <Button link onClick={() => openInteriorSheet(s.interiorSheet)}>
-                {s.namedArea ? "View source list" : `View ${s.interiorSheet} list`}
-              </Button>
-            </div>
-          )}
           <section className="pw-room-panel pw-room-contents">
             <div className="pw-sectionbar">
               <h2>Current contents</h2>
@@ -127,20 +119,18 @@ export function SpaceDetail() {
                 { label: "Update", className: "action-col" },
               ]}
             >
-              {items.map(([id, n]) => (
+              {items.map(([id]) => (
                 <tr key={id}>
                   <td>
                     <ProductRecord id={id} space={s} onOpen={openProduct} />
                   </td>
-                  <td className="num">{n === null
-                    ? <small className="pw-muted">To count</small>
-                    : <span className="pw-room-quantity">{n}</span>}</td>
+                  <td className="num"><QuantityEditor productId={id} space={s} /></td>
                   <td className="action-col">
                     <InventoryActions productId={id} spaceIds={[s.id]} />
                   </td>
                 </tr>
               ))}
-            </Table> : <p className="pw-definition">No items recorded yet. Use Add item to choose from the catalogue.</p>}
+            </Table> : <p className="pw-definition">No items recorded yet.</p>}
           </section>
           <section className="pw-room-panel pw-room-finishes">
             <div className="pw-sectionbar">
@@ -150,7 +140,7 @@ export function SpaceDetail() {
               </Button>
             </div>
             {!s.finishes.length && (
-              <p className="pw-definition">No surfaces recorded yet. Add the paint or finish used on each surface.</p>
+              <p className="pw-definition">No surfaces recorded yet.</p>
             )}
             {s.finishes.map((finish) => {
               const p = productById(finish.productId);

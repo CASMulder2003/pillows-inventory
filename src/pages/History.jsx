@@ -27,7 +27,7 @@ export function History() {
     (e) =>
       hotelSpaceIds.includes(e.spaceId) &&
       (filter.reason === "all" || e.reason === filter.reason) &&
-      `${productById(e.productId).name} ${labelSpace(e.spaceId)} ${e.note}`
+      `${productById(e.productId)?.name || ""} ${labelSpace(e.spaceId)} ${e.type} ${e.note}`
         .toLowerCase()
         .includes(filter.query.toLowerCase()),
   );
@@ -68,6 +68,8 @@ export function History() {
               "Wear and tear",
               "Missing",
               "Refurbishment",
+              "Space details",
+              "Stock count",
               "Other",
             ].map((x) => [x, x === "all" ? "All reasons" : x])}
           />

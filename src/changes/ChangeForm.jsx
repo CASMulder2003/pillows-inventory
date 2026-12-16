@@ -5,6 +5,7 @@ import { PhotoEditor, PhotoGallery } from "../media/Media.jsx";
 import { ProductPicker } from "../components/records.jsx";
 import { dateLabel, itemName } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
+import { useNewSpecification } from "./SpecificationForm.jsx";
 
 // Collect a change request here; the inventory model validates the whole batch before saving.
 export function ChangeForm() {
@@ -15,7 +16,7 @@ export function ChangeForm() {
   const ids = linked ? [linked.spaceId] : route.spaceIds || [],
     targets = ids.map((id) => spaceById(data, id)),
     choices = productsForHotel(targets[0].hotelId).filter((p) => p.kind === "object"),
-    initialId = route.productId || linked?.productId || ("interiorSheet" in targets[0] ? "" : choices[0]?.id);
+    initialId = route.productId || linked?.productId || "";
   const [action, setAction] = useState(route.action),
     [pid, setPid] = useState(initialId),
     [qty, setQty] = useState(linked?.qty ?? (route.action === "add" && "interiorSheet" in targets[0] ? "" : 1)),
@@ -34,6 +35,8 @@ export function ChangeForm() {
     [photoIds, setPhotoIds] = useState([]),
     [photoBusy, setPhotoBusy] = useState(false);
   const p = productById(pid),
+    replacing = action === "replace" || (action === "resolve" && outcome === "Replaced"),
+    model = productById(replacement),
     recording = action === "add" && targets.length === 1 && targets[0].items[pid] === null,
     needsQty = !linked && (action === "add" || p?.kind === "object");
   const title =
@@ -60,7 +63,14 @@ export function ChangeForm() {
     outcome,
     photoIds,
   };
+  function chooseItem(id) {
+    if (!replacing) setPid(id);
+    setReplacement(id);
+    setError("");
+  }
+  const newItem = useNewSpecification(targets[0].hotelId, "object", chooseItem);
   function save() {
+    if (!p || (replacing && !model)) return;
     try {
       if (!linked && action !== "add" && !reason)
         throw new Error("Choose a reason.");
@@ -114,8 +124,8 @@ export function ChangeForm() {
           </Field>
         )}
         {action === "add" && !route.productId && (
-          <ProductPicker title="Catalogue item" label="Item to add"
-            choices={choices} value={pid} onChange={(v) => { setPid(v); setReplacement(v); }} />
+          <ProductPicker title="Catalogue item" label="Item to add" onCreate={newItem.start} createLabel="+ New item"
+            choices={choices} value={pid} onChange={chooseItem} />
         )}
         {action === "resolve" && (
           <Field label="How was it resolved?">
@@ -170,10 +180,9 @@ export function ChangeForm() {
             </Field>
           )}
         </div>
-        {(action === "replace" ||
-          (action === "resolve" && outcome === "Replaced")) && (
-          <ProductPicker title="Replacement model" label="Replacement model"
-            choices={choices} value={replacement} originalId={pid} onChange={setReplacement} />
+        {replacing && (
+          <ProductPicker title="Replacement model" label="Replacement model" onCreate={newItem.start} createLabel="+ New item"
+            choices={choices} value={replacement} originalId={pid} onChange={chooseItem} />
         )}
         <Field
           label={action === "report" ? "Describe the issue" : "Note (optional)"}
@@ -216,9 +225,8 @@ export function ChangeForm() {
               ? "Creates an outstanding issue. Installed quantities stay the same."
               : action === "ordered"
                 ? "Records the order status only. No purchase is sent."
-                : action === "replace" ||
-                    (action === "resolve" && outcome === "Replaced")
-                  ? `Replaces ${p.name} with ${productById(replacement).name}.`
+                : replacing
+                  ? model ? `Replaces ${p.name} with ${model.name}.` : "Choose a replacement model."
                   : action === "remove" ||
                       (outcome === "Removed" && action === "resolve")
                     ? "Reduces installed inventory."
@@ -238,7 +246,7 @@ export function ChangeForm() {
           </div>
         )}
         <div className="pw-actions">
-          <Button primary type="submit" disabled={photoBusy}>
+          <Button primary type="submit" disabled={photoBusy || !p || (replacing && !model)}>
             {action === "ordered"
               ? "Confirm ordered"
               : action === "resolve"
@@ -254,6 +262,7 @@ export function ChangeForm() {
           <Button onClick={back}>Cancel</Button>
         </div>
       </form>
+      {newItem.dialog}
     </>
   );
 }

@@ -3,10 +3,11 @@ import { useWorkspace } from "../app/WorkspaceContext.jsx";
 import { useMedia } from "../media/Media.jsx";
 import { Button } from "./ui.jsx";
 import { hotelDate } from "../data/inventory.js";
+import { reviewJSON } from "../data/interior.js";
 
 // Keep the catalogue portable during the pilot. Only Amsterdam records and
 // their referenced images are carried forward. No file is sent to a server.
-export function ReviewFiles({ compact = false }) {
+export function ReviewFiles({ compact = false, disabled = false }) {
   const { review, changes, openFile, hasEdits, markExported } = useWorkspace();
   const { photos, productPhotos } = useMedia();
   const [message, setMessage] = useState("");
@@ -24,11 +25,7 @@ export function ReviewFiles({ compact = false }) {
     }
   }
   function save() {
-    const products = review.pack.products.map((p) => ({ ...p, photoIds: productPhotos[p.id] || [] }));
-    const ids = new Set([...products, ...changes].flatMap((record) => record.photoIds || []));
-    const json = JSON.stringify({ ...review.pack, products, changes,
-      photos: Object.fromEntries([...ids].map((id) => [id, photos[id]])),
-    }).replaceAll("<", "\\u003c");
+    const json = reviewJSON(review.pack, changes, photos, productPhotos);
     // The standalone file can reproduce itself. The hosted app saves only data.
     const client = document.getElementById("review-client");
     const content = client
@@ -56,7 +53,7 @@ export function ReviewFiles({ compact = false }) {
       {review && <Button onClick={save}>Save a copy</Button>}
       {!compact && <>
         <input ref={picker} hidden type="file" accept=".json,.html" aria-label="Amsterdam inventory file" onChange={open} />
-        <Button onClick={() => picker.current.click()}>Open inventory file</Button>
+        <Button disabled={disabled} onClick={() => picker.current.click()}>Open inventory file</Button>
       </>}
       {message && <small role="alert">{message}</small>}
     </div>

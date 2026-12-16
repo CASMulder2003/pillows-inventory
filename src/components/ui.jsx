@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 export const Button = ({
   children,
   onClick,
@@ -23,6 +23,34 @@ export const Field = ({ label, children, className = "" }) => (
     {children}
   </label>
 );
+// Native dialogs handle focus trapping, Escape and focus return for every editor.
+export function EditorDialog({ title, className = "", close, children }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    node.showModal();
+    const field = node.querySelector("input");
+    field?.focus({ preventScroll: true });
+    field?.select();
+    return () => node.close();
+  }, []);
+  return <dialog ref={ref} className={className} aria-label={title} onCancel={close}>
+    {children}
+  </dialog>;
+}
+
+// Keep search in reach while giving phone users more space for the actual rows.
+export function MoreFilters({ values, children }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const count = values.filter((value) => value !== "all").length;
+  return <>
+    <Button className="pw-filter-toggle" aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
+      Filters{count ? " (" + count + ")" : ""}
+    </Button>
+    <div className="pw-filter-fields" id={id} data-open={open}>{children}</div>
+  </>;
+}
 export const Select = ({ value, onChange, label, options }) => (
   <select
     aria-label={label}
@@ -134,6 +162,7 @@ export function Heading({ title, subtitle, actions }) {
 
 // One consistent icon set for the shared navigation; labels remain visible.
 const iconPaths = {
+  edit: "M4 16 16.5 3.5a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4",
   overview: "M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9",
   spaces: "M3 3h18v18H3zM3 11h9V3M12 11v10M12 16h9",
   catalogue: "M4 5h16v15H4zM8 5V3h8v2M8 10h8M8 14h8",

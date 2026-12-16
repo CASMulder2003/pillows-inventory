@@ -101,7 +101,7 @@ export function Issues() {
         </Button>
       </div>
       <div className="pw-results">
-        <span>{rows.length} matching issues</span>
+        <span>{rows.length} matching {rows.length === 1 ? "issue" : "issues"}</span>
       </div>
       {rows.length ? (
         <Table
@@ -127,7 +127,7 @@ export function Issues() {
                     display: "block",
                   }}
                 >
-                  {dateLabel(i.date)}
+                  {dateLabel(i.date)}{!i.spaceId.startsWith("ams-") && " · Sample"}
                 </small>
               </td>
               <td>

@@ -37,11 +37,19 @@ The hotel team should confirm current boundaries, uses and operational names aga
 
 ## Amsterdam inventory review
 
-Open the published Amsterdam snapshot with the separate access code or its text file. The browser decrypts the review locally. The public demo option uses sample data. Both modes can also open a saved copy in Account → Settings → Open inventory file. A portable review HTML file opens directly in a browser. The reader reads only the JSON from imported files. The Excel workbook requires separate, private preparation.
+Open the collection with the existing Amsterdam code, its text file or an exported copy. The browser decrypts the published inventory locally. The collection opens with all five hotels. Amsterdam uses the supplied records. Ghent, Brussels, Zwolle and Deventer have temporary sample records and issues. Only Amsterdam edits are included in local drafts and downloads. A portable review HTML file opens directly in a browser. The reader reads only the JSON from imported files. The Excel workbook requires separate, private preparation.
 
 An Amsterdam file replaces the sample catalogue, counts, issues and history for that hotel. A suggested object has a null quantity until counted. A provisional finish needs confirmation. Drawing area is separate from painted surface area. The whole hotel catalogue includes unplaced specifications. Floor and selection totals include only linked records. Use the Interior list filter to see source groups and open a specification for its worksheet row references.
 
-Use **Save a copy** on Overview or Settings before reloading or closing. The standalone app saves another HTML file. The hosted app saves JSON for reopening in Settings. A copy contains unencrypted private data, photos and an edit history. Store it separately from this public repository and share it only with authorised reviewers. Changes in separate copies do not sync. Appearance preferences are device-local. Logging out of the hosted version reloads the access screen.
+When the published inventory is opened with a code, edits are saved in encrypted browser storage on that device. The code is required again after logout or reload. The draft belongs to that browser profile and encrypted inventory version. A second tab cannot overwrite a newer draft. Anyone using the same profile and code can see its changes.
+
+Use **Settings → Save a copy** before clearing site data, switching browser or replacing the published inventory. The standalone app saves another HTML file. The hosted app saves JSON for reopening in Settings. Both downloads contain unencrypted private data, photos and edit history. Keep them outside this public repository and share them only with authorised reviewers. Imported files and standalone copies require manual saving. They never overwrite the hosted draft.
+
+## Editing
+
+Use **Spaces → List** or **Edit space** on a room to change its name, type, notes or plan label. Stable IDs preserve geometry and assignments. Previous names remain searchable. New spaces appear in lists, filters and totals, labelled **Off plan** until their boundaries can be mapped. A mapped space stays on its original floor.
+
+Select a quantity to enter the current count. Use **Update** for replacements, removals and issues. **New item** and **New finish** create reusable hotel specifications, including when opened from a room. Cancelling a placement leaves the new specification in the catalogue. Account details and sign-in controls are a visual example only.
 
 ### Updating the published snapshot
 
@@ -95,4 +103,4 @@ To undo a published change, revert its commit and push the revert; avoid force
 pushing. The repository and demo are public. Do not add original architectural
 PDFs, interior schedules, personal details or real supplier contact information.
 
-The static demo has no shared database or real account authentication. Only explicit review exports retain changes and photos after the tab closes.
+The static demo has no shared database or real account authentication. Sample data resets on reload or when opening another inventory.

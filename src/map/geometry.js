@@ -21,6 +21,9 @@ const boxPath = (x, y, w, h, corner = "") => {
 };
 
 export function buildFloorPlan(spaces, level, hotelId) {
+  // Newly listed spaces have no surveyed outline. Illustrative plans use
+  // the original type for geometry even after a space changes function.
+  spaces = spaces.filter((s) => !s.unmapped).map((s) => s.planType ? { ...s, type: s.planType } : s);
   if (hotelId === "ams") return buildAmsterdamPlan(spaces, typeof level === "object" ? level.id : String(level));
   const shapes = [],
     labels = [];

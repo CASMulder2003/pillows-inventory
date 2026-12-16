@@ -4,6 +4,14 @@ export let interior = null;
 export function setInterior(value) { interior = value; }
 
 const marker = '<script id="interior-data" type="application/json">';
+// Portable copies and encrypted device drafts must restore exactly the same inventory.
+export function reviewJSON(pack, changes, photos, productPhotos) {
+  const products = pack.products.map((p) => ({ ...p, photoIds: productPhotos[p.id] || [] }));
+  const ids = new Set([...products, ...changes].flatMap((record) => record.photoIds || []));
+  return JSON.stringify({ ...pack, products, changes,
+    photos: Object.fromEntries([...ids].map((id) => [id, photos[id]])),
+  }).replaceAll("<", "\\u003c");
+}
 export function readInterior(text) {
   // Read only the JSON block from a portable copy. Never run imported HTML.
   const start = text.indexOf(marker);
@@ -12,7 +20,7 @@ export function readInterior(text) {
   const check = (ok) => { if (!ok) throw new Error("Invalid inventory file."); };
   const validId = (id) => typeof id === "string" && /^ams-[a-zA-Z0-9_-]+$/.test(id);
   const fields = (item, keys) => keys.every((key) => item[key] == null || typeof item[key] === "string");
-  check(pack.format === "pillows-amsterdam-1" && pack.products.length && pack.suppliers.length);
+  check(pack.format === "pillows-amsterdam-1" && pack.products.length && Array.isArray(pack.suppliers));
   const supplierIds = new Set(pack.suppliers.map((s) => s.id));
   const ids = new Set(pack.products.map((p) => p.id));
   check(ids.size === pack.products.length && supplierIds.size === pack.suppliers.length);
@@ -26,9 +34,10 @@ export function readInterior(text) {
       /^data:image\/(?:png|jpe?g|webp|gif);base64,/.test(photo.src));
   }
   for (const p of pack.products) {
-    check(validId(p.id) && ["object", "finish"].includes(p.kind) && p.name && p.sources.length &&
+    check(validId(p.id) && ["object", "finish"].includes(p.kind) && p.name &&
+      (p.sources.length || p.id.startsWith("ams-local-")) &&
       fields(p, ["name", "code", "description", "category", "dimensions", "finish", "colour", "surface", "website"]) &&
-      supplierIds.has(p.supplierId) && p.photoIds.every((id) => Object.hasOwn(pack.photos, id)) &&
+      (p.supplierId === "" || supplierIds.has(p.supplierId)) && p.photoIds.every((id) => Object.hasOwn(pack.photos, id)) &&
       p.sources.every((s) => typeof s.sheet === "string" && Number.isInteger(s.row) && fields(s, ["code", "surface"])) &&
       p.components.every((part) => supplierIds.has(part.supplierId) && (!part.row || Number.isInteger(part.row)) &&
         fields(part, ["name", "description", "dimensions", "colour", "finish"])));

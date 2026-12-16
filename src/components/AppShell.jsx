@@ -8,12 +8,10 @@ import { useWorkspace } from "../app/WorkspaceContext.jsx";
 // The shared shell owns hotel switching, global search and navigation for every screen.
 export function AppShell({ children }) {
   const {
-    accent,
-    catalogueProducts, review,
+    catalogueProducts, review, saving, storageError,
     active,
     allowedHotels,
     back,
-    density,
     globalQuery,
     hotel,
     hotelId,
@@ -47,13 +45,11 @@ export function AppShell({ children }) {
           .slice(0, 4)
       : [];
   return (
-    <div
-      className={`pw-shell ${density === "Compact" ? "pw-compact" : ""} ${accent === "Gold" ? "pw-gold-actions" : ""}`}
-    >
+    <div className="pw-shell">
       <header className="pw-header">
-        <div className="pw-brand">
+        <button type="button" className="pw-brand" aria-label="Pillows overview" onClick={() => nav("overview")}>
           PILLOWS<small>PROPERTY CATALOGUE</small>
-        </div>
+        </button>
         <div className="pw-hotel">
           {allowedHotels.length > 1 ? (
             <HotelSelector hotels={allowedHotels} value={hotelId} onChange={switchHotel} />
@@ -146,6 +142,9 @@ export function AppShell({ children }) {
         ))}
       </nav>
       <main className="pw-main">
+        {storageError && <div role="alert" className="pw-notice">
+          <span>{storageError}</span><ReviewFiles compact />
+        </div>}
         {trail.length > 0 && (
           <div className="pw-crumb">
             <Button link onClick={back}>
@@ -164,7 +163,7 @@ export function AppShell({ children }) {
         {notice && (
           <div className="pw-notice" role="status">
             <span>{notice}</span>
-            {review && <ReviewFiles compact />}
+            {review && !review.session && hotelId === "ams" && <ReviewFiles compact />}
             <Button onClick={() => setNotice("")}>Dismiss</Button>
           </div>
         )}
@@ -172,10 +171,9 @@ export function AppShell({ children }) {
       </main>
       <footer className="pw-footer">
         <span>Pillows · Property catalogue</span>
-        <details className="pw-preview-details">
-          <summary>About this preview</summary>
-          <p>{review ? "Amsterdam uses the interior list. Placements need checking. Save a copy in Settings to keep your Amsterdam edits. Other hotels use illustrative data." : "Amsterdam uses the supplied floor plans. Other hotel maps and all inventory are illustrative. Changes and photos stay in this session."}</p>
-        </details>
+        <span role="status">{!["ams", "all"].includes(hotelId) ? "Sample data · Session only" :
+          storageError ? "Manual save only" : review.session?.key ?
+            (saving ? "Saving Amsterdam…" : "Amsterdam · On this device") : "Amsterdam · Local file"}</span>
       </footer>
     </div>
   );

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { reviewKey, sealReview, decryptReview } from "./reviewKey.js";
 import { itemName, matchingSpaces } from "../app/selectors.js";
 import { buildAmsterdamPlan } from "./amsterdam.js";
+import { saveSpecification } from "./fixtures.js";
+import { reviewJSON } from "./interior.js";
 import {
   aggregate, applyChange, catalogueRows, getScope, openInterior,
   productById, productsForHotel, spaceById, suppliers,
@@ -115,4 +117,93 @@ test("failed imports preserve the previous catalogue and supplier records", () =
   assert.throws(() => openInterior(JSON.stringify(invalid)));
   assert.equal(productById(lamp).name, pack.products[0].name);
   assert.equal(suppliers.find((s) => s.id === "ams-test").name, pack.suppliers[0].name);
+});
+
+test("renaming a mapped space keeps its drawing, former names, counts and issues after reopening", () => {
+  const { data, pack } = openInterior(JSON.stringify(reviewFile()));
+  const spaceIds = [rooms[0]], before = spaceById(data, rooms[0]);
+  const rename = { action: "space-edit", spaceIds, type: "Public space",
+    name: "  Garden    suite ", mapLabel: "Garden", notes: "Near the lift", floor: "R" };
+  const changes = [
+    { action: "add", spaceIds, productId: lamp, qty: 3 },
+    { action: "report", spaceIds, productId: lamp, qty: 1, note: "Fault" },
+    rename, { ...rename, name: "Park suite" },
+  ].map((change) => ({ ...change, date: "2026-01-03" }));
+  const edited = openInterior(reviewJSON(pack, changes, {}, {})).data;
+  const space = spaceById(edited, rooms[0]);
+  assert.equal(space.name, "Park suite");
+  assert.equal(space.floor, before.floor);
+  assert.equal(space.sourceCode, before.sourceCode);
+  assert.equal(space.mapLabel, "Garden");
+  assert.equal(space.notes, "Near the lift");
+  assert.equal(space.items[lamp], 3);
+  assert.equal(edited.issues.find((i) => i.spaceId === space.id).productId, lamp);
+  assert.equal(edited.history[0].note, "Garden suite → Park suite");
+  for (const q of ["Room 101", "Garden suite", "Park suite", "garden"])
+    assert.ok(matchingSpaces(edited.spaces, q).includes(space));
+  assert.equal(before.name, "Room 101");
+  for (const name of ["  ", "x".repeat(81), "room    103"])
+    assert.throws(() => applyChange(data, { ...rename, name }), /space name|already has/);
+});
+
+test("off-plan spaces accept new hotel specifications and suppliers without changing the map", () => {
+  const { data } = openInterior(JSON.stringify(reviewFile()));
+  const spaceIds = ["ams-local-test"], productId = "ams-local-light";
+  const location = { action: "space-add", name: "Terrace store", type: "Service",
+    spaceIds, hotelId: "ams", floor: "G", date: "2026-04-04" };
+  for (const extra of [{ hotelId: "ghent" }, { floor: "99" }, { type: null }, { spaceIds: rooms }])
+    assert.throws(() => applyChange(data, { ...location, ...extra }));
+  const item = { id: productId, hotelId: "ams", name: "Cabinet light", kind: "object",
+    sources: [], components: [], photoIds: [], supplierId: "" };
+  const initial = saveSpecification(item);
+  const restored = openInterior(reviewJSON(initial, [], {}, {}));
+  assert.equal(restored.pack.products.at(-1).supplierId, "");
+  const pack = saveSpecification({ ...item, name: "Desk light" }, "Workshop");
+  const edits = [location, { action: "add", productId, spaceIds, qty: 4, date: location.date }];
+  const reopened = openInterior(reviewJSON(pack, edits, {}, {}));
+  assert.equal(productById(productId).name, "Desk light");
+  assert.equal(suppliers.find((s) => s.id === productById(productId).supplierId).name, "Workshop");
+  assert.ok(!productsForHotel("ghent").some((p) => p.id === productId));
+  assert.equal(aggregate(reopened.data, spaceIds)[0].quantity, 4);
+  assert.equal(spaceById(reopened.data, spaceIds[0]).unmapped, true);
+  const plan = (state) => buildAmsterdamPlan(getScope(state, "ams", "G"), "G").shapes;
+  assert.deepEqual(plan(reopened.data), plan(data));
+  assert.throws(() => applyChange(reopened.data, location));
+});
+
+test("surface corrections survive export and cannot orphan an active issue", () => {
+  const { pack } = openInterior(JSON.stringify(reviewFile()));
+  const common = { productId: paint, spaceIds: [rooms[0]], finishId: "surface-" + paint, date: "2026-04-06" };
+  const rename = { ...common, action: "finish", surface: "Headboard wall", area: 8 };
+  const remove = { ...common, action: "finish-remove" };
+  const corrected = openInterior(reviewJSON(pack, [rename], {}, {})).data;
+  assert.equal(spaceById(corrected, rooms[0]).finishes[0].surface, "Headboard wall");
+  const reported = applyChange(corrected, { ...common, action: "report", note: "Water stain" });
+  assert.throws(() => applyChange(reported, remove), /Resolve/);
+  const removed = openInterior(reviewJSON(pack, [rename, remove], {}, {})).data;
+  assert.equal(spaceById(removed, rooms[0]).finishes.length, 0);
+  assert.equal(spaceById(removed, rooms[1]).finishes.length, 1);
+  assert.equal(removed.history[0].type, "Finish removed");
+});
+
+test("the collection keeps other hotels' example issues and isolates their edits from Amsterdam copies", () => {
+  const { data } = openInterior(JSON.stringify(reviewFile()));
+  const examples = ["ghent", "brussels", "zwolle", "deventer"];
+  assert.equal(data.issues.length, 12);
+  for (const hotelId of examples) {
+    const records = data.issues.filter((i) => spaceById(data, i.spaceId)?.hotelId === hotelId);
+    assert.equal(records.length, 3);
+    for (const issue of records) assert.ok(productsForHotel(hotelId).includes(productById(issue.productId)));
+  }
+  assert.ok(!productsForHotel("ams").some((p) => p.id === "lamp"));
+  const example = { id: "ghent-local-lamp", hotelId: "ghent", kind: "object", name: "Sample light" };
+  assert.equal(saveSpecification(example, "Sample shop"), null);
+  const pack = saveSpecification({ ...productById(lamp), name: "Updated light" });
+  assert.ok(productsForHotel("all").some((p) => p.id === example.id));
+  assert.ok(productsForHotel("ghent").some((p) => p.id === example.id));
+  assert.ok(!productsForHotel("brussels").some((p) => p.id === example.id));
+  const json = reviewJSON(pack, [], {}, {});
+  assert.ok(!json.includes(example.id) && !json.includes("Sample shop"));
+  assert.equal(openInterior(json).pack.products[0].name, "Updated light");
+  assert.equal(productById(example.id), undefined);
 });

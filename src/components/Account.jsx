@@ -65,8 +65,6 @@ export function AppearanceSettings({ value: appearance, onChange }) {
     <section className="pw-settings-section">
       <fieldset className="pw-appearance">
         <legend>Appearance</legend>
-        <p>Choose how the catalogue looks on your device.</p>
-
         <div className="pw-theme-options">
           {appearanceOptions.map((option) => (
             <label key={option.id} className="pw-theme-option">

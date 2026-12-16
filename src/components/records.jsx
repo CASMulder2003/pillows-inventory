@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { productById, spaceById } from "../data/inventory.js";
+import { useId, useRef, useState } from "react";
+import { productById, spaceById, suppliers } from "../data/inventory.js";
 import { Menu } from "./Menu.jsx";
-import { Button, Field, Table, Empty, Status } from "../components/ui.jsx";
-import { PhotoGallery, ProductThumb } from "../media/Media.jsx";
+import { Button, EditorDialog, Table, Empty, Status } from "../components/ui.jsx";
+import { PhotoGallery, ProductThumb, useMedia } from "../media/Media.jsx";
 import { dateLabel, itemName, productMatches } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 
@@ -27,34 +27,89 @@ export function ProductRecord({ id, onOpen, subtitle = true, space }) {
     </div>
   );
 }
-// Retain the native mobile picker. Filtering never silently changes the selected model.
-export function ProductPicker({ choices, title, label, value, onChange, originalId }) {
-  const [query, setQuery] = useState("");
-  const matches = query ? choices.filter((p) => productMatches(p, query)) : choices;
-  const selected = matches.some((p) => p.id === value);
+// Only a chosen catalogue record can be submitted. Search text is never an item ID.
+export function ProductPicker({ choices, title, label, value, onChange, originalId, onCreate, createLabel }) {
+  const { photos, productPhotos } = useMedia();
+  const id = useId(), list = useRef(null);
+  const [query, setQuery] = useState(""), [active, setActive] = useState(-1);
+  const [previous, setPrevious] = useState("");
+  const selected = choices.find((p) => p.id === value);
+  const matches = query && !selected ? choices.filter((p) => productMatches(p, query)) : choices;
+
+  function search(text) {
+    setQuery(text);
+    setActive(text.trim() ? 0 : -1);
+  }
+  function choose(productId) {
+    setPrevious(productId);
+    onChange(productId);
+  }
+  function keyDown(e) {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (query) search("");
+      else if (previous) onChange(previous);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (matches[active]) choose(matches[active].id);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const next = Math.min(matches.length - 1, Math.max(0, active + (e.key === "ArrowDown" ? 1 : -1)));
+      setActive(next);
+      list.current.children[next]?.scrollIntoView({ block: "nearest" });
+    }
+  }
+  function summary(p) {
+    const photo = photos[productPhotos[p.id]?.[0]];
+    const supplier = suppliers.find((s) => s.id === p.supplierId);
+    return <>
+      {photo ? <span className="pw-thumb"><img alt="" src={photo.src} loading="lazy" /></span>
+        : <span aria-hidden="true" className={"pw-thumb " + p.id} />}
+      <span className="pw-pick-name">
+        <strong>{p.id === originalId && "Same model · "}{p.name}</strong>
+        <small>{[p.code, supplier?.name, p.colour, p.kind === "finish" && p.finish].filter(Boolean).join(" · ")}</small>
+      </span>
+    </>;
+  }
   return (
-    <>
-      {choices.length > 12 && (
-        <Field label={`Search ${title.toLowerCase()}`}>
-          <input type="search" value={query} placeholder="Name, reference, colour or supplier"
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
-        </Field>
+    <div className="pw-picker field">
+      <div className="pw-pick-title">
+        <label htmlFor={id}>{title}</label>
+        {onCreate && <Button link onClick={() => onCreate(selected ? "" : query.trim())}>{createLabel}</Button>}
+      </div>
+      {selected ? (
+        <button id={id} type="button" autoFocus={!!previous} className="pw-pick-row" onClick={() => {
+          setPrevious(value);
+          search("");
+          onChange("");
+        }}>
+          {summary(selected)}<strong>Change</strong>
+        </button>
+      ) : (
+        <>
+          <input id={id} type="search" autoComplete="off" autoFocus={!!previous}
+            role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label={label}
+            aria-controls={id + "-items"} aria-activedescendant={matches[active] && id + "-" + active}
+            required ref={(input) => { input?.setCustomValidity("Choose a result from the catalogue."); }}
+            placeholder="Name, reference, colour or supplier" value={query}
+            onChange={(e) => search(e.target.value)} onKeyDown={keyDown} />
+          <div className="pw-pick-list" ref={list} key={query} role="listbox" id={id + "-items"} aria-label={title}>
+            {matches.map((p, index) => (
+              <button type="button" key={p.id} className="pw-pick-row" id={id + "-" + index}
+                role="option" aria-selected={index === active} tabIndex={-1}
+                onClick={() => choose(p.id)}>
+                {summary(p)}
+              </button>
+            ))}
+          </div>
+          {!matches.length && <small role="status">{choices.length
+            ? "No matches. Try a shorter name or the reference."
+            : "No specifications in this catalogue yet."}</small>}
+        </>
       )}
-      <Field label={title}>
-        <select aria-label={label} required value={selected ? value : ""}
-          onChange={(e) => { onChange(e.target.value); setQuery(""); }}>
-          {!selected && <option value="" disabled>{matches.length ? "Choose a specification" : "No matches"}</option>}
-          {matches.map((p) => (
-            <option key={p.id} value={p.id}>
-              {[p.id === originalId && "Same model", p.name, p.code,
-                p.kind === "finish" && p.colour, p.kind === "finish" && p.finish,
-              ].filter(Boolean).join(" · ")}
-            </option>
-          ))}
-        </select>
-      </Field>
-    </>
+    </div>
   );
 }
 
@@ -124,9 +179,9 @@ export function HistoryTable({ rows }) {
           <td>{dateLabel(e.date)}</td>
           <td>
             {e.type} {e.qty ? `${e.qty} × ` : ""}
-            <Button link onClick={() => openProduct(e.productId)}>
+            {e.productId && <Button link onClick={() => openProduct(e.productId)}>
               {itemName(productById(e.productId), spaceById(data, e.spaceId))}
-            </Button>
+            </Button>}
             {e.replacementId && e.replacementId !== e.productId && (
               <small className="pw-muted">
                 {" "}
@@ -139,7 +194,7 @@ export function HistoryTable({ rows }) {
               }}
             >
               {e.surface && `${e.surface} · `}
-              {e.note || (e.surface ? "Specification updated" : "")}
+              {e.note}
             </small>
             <PhotoGallery ids={e.photoIds} />
           </td>
@@ -199,7 +254,67 @@ export function ScopeSummary() {
   ) : null;
 }
 
-// Every inventory row uses the same actions and opens a review form before saving.
+// Staff enter a total. History records just the difference from the previous count.
+export function QuantityEditor({ productId, space }) {
+  const { commit } = useWorkspace();
+  const current = space.items[productId], name = itemName(productById(productId), space);
+  const input = useRef(null);
+  const [editing, setEditing] = useState(false), [error, setError] = useState("");
+
+  function close() {
+    setEditing(false);
+    setError("");
+  }
+
+  function save(e) {
+    e.preventDefault();
+    const text = input.current.value.trim(), total = Number(text);
+    if (!/^\d+$/.test(text) || !Number.isSafeInteger(total) || total < 1) {
+      setError(text && total === 0
+        ? current === null ? "Choose Not here under Review if this item is missing." : "Choose Remove units under Update to remove the last unit."
+        : "Enter a whole number of at least one.");
+      input.current.select();
+      return;
+    }
+    const difference = total - (current ?? 0);
+    try {
+      if (difference) commit({
+        action: difference > 0 ? "add" : "remove", productId, spaceIds: [space.id],
+        qty: Math.abs(difference), reason: "Stock count",
+      }, { stay: true });
+      close();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return <>
+    <button type="button" className="pw-count" aria-haspopup="dialog"
+      aria-label={`Edit quantity for ${name}, ${current ?? "to count"}`}
+      onClick={() => setEditing(true)}>
+      {current ?? "To count"}
+    </button>
+    {editing && (
+        <EditorDialog className="pw-count-editor" title={name} close={close}>
+        <form onSubmit={save} noValidate>
+            <h2>{name}</h2>
+          <label className="field">
+            <span>Total units in {space.name}</span>
+            <input ref={input} type="text" inputMode="numeric" autoComplete="off" defaultValue={current ?? ""}
+              required aria-invalid={!!error} onChange={() => setError("")} />
+          </label>
+          {error && <p className="pw-error" role="alert">{error}</p>}
+          <div>
+              <Button onClick={close}>Cancel</Button>
+            <Button type="submit" primary>Save quantity</Button>
+          </div>
+        </form>
+        </EditorDialog>
+    )}
+  </>;
+}
+
+// Every inventory row uses the same menu for reports and other changes.
 export function InventoryActions({ productId, spaceIds }) {
   const { data, openForm, commit } = useWorkspace();
   const space = spaceIds.length === 1 && spaceById(data, spaceIds[0]);

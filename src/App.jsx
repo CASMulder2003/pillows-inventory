@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { openInterior } from "./data/inventory.js";
-import { loadCatalogue } from "./data/fixtures.js";
+import { saveSpecification } from "./data/fixtures.js";
 import { WorkspaceProvider, useWorkspace } from "./app/WorkspaceContext.jsx";
 import { AppShell } from "./components/AppShell.jsx";
 import { ReviewAccess } from "./components/ReviewAccess.jsx";
@@ -37,7 +37,6 @@ const screens = {
 
 function Workspace() {
   const { route, signedOut, setSignedOut, resolvedAppearance, review } = useWorkspace();
-  const [demo, setDemo] = useState(false);
   const Screen = screens[route.page] || Overview;
   // A new record gets a fresh form draft; changing unrelated shared state does not reset it.
   const screenKey = [
@@ -56,17 +55,16 @@ function Workspace() {
       id="pillows-workspace"
       data-theme={resolvedAppearance}
     >
-      {!review && !demo ? (
-        <ReviewAccess onDemo={() => setDemo(true)} />
+      {!review ? (
+        <ReviewAccess />
       ) : signedOut ? (
         <div className="pw-signed-out">
           <div className="pw-brand">
             PILLOWS<small>PROPERTY CATALOGUE</small>
           </div>
-          <h1>Preview session ended</h1>
-          <p>Open the demo account to continue exploring the catalogue.</p>
+          <h1>Catalogue closed</h1>
           <Button primary onClick={() => setSignedOut(false)}>
-            Open demo account
+            Reopen catalogue
           </Button>
         </div>
       ) : (
@@ -85,22 +83,29 @@ export default function App() {
     return embedded ? openInterior(embedded.textContent) : null;
   });
   const pack = review?.pack;
-  function openFile(text) {
+  const [, refreshDemo] = useState(0);
+  function openFile(text, session) {
     const next = openInterior(text);
-    setReview({ ...next, revision: (review?.revision || 0) + 1 });
+    setReview({ ...next, session, revision: (review?.revision || 0) + 1 });
   }
   // Keep the file revision stable when correcting a shared specification.
   // Remounting the workspace here would discard the room edits and photos.
-  function updateProduct(product) {
-    const products = pack.products.map((p) => p.id === product.id ? product : p);
-    const updated = { ...pack, products };
-    loadCatalogue(updated);
-    setReview({ ...review, pack: updated });
+  function updateProduct(product, newSupplierName) {
+    const updated = saveSpecification(product, newSupplierName);
+    if (updated) setReview({ ...review, pack: updated });
+    else refreshDemo((n) => n + 1);
+    return product;
+  }
+  function createProduct(fields, newSupplierName) {
+    return updateProduct({
+      ...fields, id: fields.hotelId + "-local-" + crypto.randomUUID(),
+      sources: [], components: [], photoIds: [],
+    }, newSupplierName);
   }
   return (
     <MediaProvider key={review?.revision || 0} initialPhotos={pack?.photos}
       initialProductPhotos={pack && Object.fromEntries(pack.products.map((p) => [p.id, p.photoIds]))}>
-      <WorkspaceProvider review={review} openFile={openFile} updateProduct={updateProduct}>
+      <WorkspaceProvider review={review} openFile={openFile} updateProduct={updateProduct} createProduct={createProduct}>
         <Workspace />
       </WorkspaceProvider>
     </MediaProvider>

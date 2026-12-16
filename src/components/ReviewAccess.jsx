@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
 import { reviewKey, decryptReview } from "../data/reviewKey.js";
+import { loadDraft } from "../data/reviewDraft.js";
 import sealedReview from "../data/amsterdam.bin?url";
 import { HotelPlanThumbnail } from "../pages/Overview.jsx";
 import { Button, Field } from "./ui.jsx";
+import { ReviewFiles } from "./ReviewFiles.jsx";
 
-export function ReviewAccess({ onDemo }) {
+export function ReviewAccess() {
   const { hotelSpaces, openFile } = useWorkspace();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -28,7 +30,13 @@ export function ReviewAccess({ onDemo }) {
       const json = await decryptReview(bytes, key);
       input.current.value = "";
       message = "The inventory file could not be read. Please contact the catalogue administrator.";
-      openFile(json);
+      try {
+        const draft = await loadDraft(sealedReview, key);
+        openFile(draft.text || json, { assetUrl: sealedReview, key, revision: draft.revision });
+      } catch {
+        // Never overwrite an unreadable draft. The original remains available for manual export.
+        openFile(json, { unavailable: true });
+      }
     } catch {
       setError(message);
       setBusy(false);
@@ -56,8 +64,8 @@ export function ReviewAccess({ onDemo }) {
         </div>
         <form autoComplete="off" onSubmit={(e) => { e.preventDefault(); unlock(input.current.value); }}>
           <div>
-            <p className="pw-access-city">Amsterdam</p>
-            <h1>Maurits at the Park</h1>
+            <p className="pw-access-city">Pillows Hotels</p>
+            <h1>Property catalogue</h1>
           </div>
           <Field label="Inventory access code">
             <input ref={input} type="password" autoComplete="off" readOnly={busy}
@@ -67,7 +75,7 @@ export function ReviewAccess({ onDemo }) {
           <Button primary type="submit" disabled={busy}>{busy ? "Opening inventory…" : "Open inventory"}</Button>
           <input hidden ref={file} type="file" accept=".txt" onChange={useFile} aria-label="Access code file" />
           <Button onClick={() => file.current.click()} disabled={busy}>Use a code file</Button>
-          <Button className="pw-access-demo" link onClick={onDemo} disabled={busy}>Explore the demo with sample data →</Button>
+          <ReviewFiles disabled={busy} />
         </form>
       </div>
     </main>

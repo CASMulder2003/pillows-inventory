@@ -14,10 +14,13 @@ import {
 import { initialFilters, levelName } from "./selectors.js";
 import { useNavigation } from "./useNavigation.js";
 import { usePreferences } from "./usePreferences.js";
+import { reviewJSON } from "../data/interior.js";
+import { saveDraft } from "../data/reviewDraft.js";
 
 const WorkspaceContext = createContext(null);
 const messages = {
   "finish-add": "Surface added. Paint and finish totals are updated.",
+  "finish-remove": "Surface removed from this space.",
   finish: "Room finish updated. The previous specification is in history.",
   report: "Issue recorded. Installed quantities are unchanged.",
   ordered: "Issue marked as ordered.",
@@ -43,20 +46,49 @@ function hotelsForAccess(access) {
 
 // Shared state lives here because it survives moving between rooms, totals and forms.
 // Draft fields belong to their forms; camera gestures belong to useMapCamera.
-export function WorkspaceProvider({ children, review, openFile, updateProduct }) {
+export function WorkspaceProvider({ children, review, openFile, updateProduct, createProduct }) {
   const [data, setData] = useState(() => review?.data || initialData());
   const [changes, setChanges] = useState(review?.pack.changes || []);
-  const { productPhotos } = useMedia();
+  const { photos, productPhotos } = useMedia();
   // The app runs without a server. Track the three kinds of unsaved edits by
   // reference so we never have to serialise the photo library on each click.
   const saved = useRef({ review, changes, productPhotos });
+  const session = review?.session;
+  const [storageError, setStorageError] = useState(session?.unavailable
+    ? "Local edits unavailable. Original inventory opened. Save a copy to keep changes." : "");
+  const [saving, setSaving] = useState(false);
+  const queue = useRef(Promise.resolve(session?.revision));
+  const latest = useRef(null);
   function hasEdits() {
     return review && (review !== saved.current.review || changes !== saved.current.changes ||
-      productPhotos !== saved.current.productPhotos);
+      review.pack.products.some(({ id }) => productPhotos[id] !== saved.current.productPhotos[id]));
   }
   function markExported() {
     saved.current = { review, changes, productPhotos };
   }
+  // Keep the key in memory only. Queue writes so rapid edits can't race each
+  // other, and stop if a second tab has committed a newer inventory.
+  useEffect(() => {
+    if (!session?.key || storageError || !hasEdits()) return;
+    const snapshot = { review, changes, productPhotos };
+    latest.current = snapshot;
+    setSaving(true);
+    queue.current = queue.current.then(async (revision) => {
+      if (revision == null || latest.current !== snapshot) return revision;
+      const json = reviewJSON(review.pack, changes, photos, productPhotos);
+      const next = await saveDraft(session.assetUrl, session.key, json, revision);
+      if (latest.current === snapshot) {
+        saved.current = snapshot;
+        setSaving(false);
+      }
+      return next;
+    }).catch((e) => {
+      setSaving(false);
+      setStorageError(e.code === "STALE_DRAFT"
+        ? "Another tab saved changes. Save a copy of your work before reopening."
+        : "Could not save on this device. Save a copy to keep your changes.");
+    });
+  }, [review, changes, productPhotos]);
   useEffect(() => {
     if (!review) return;
     function warn(e) {
@@ -67,8 +99,8 @@ export function WorkspaceProvider({ children, review, openFile, updateProduct })
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [review, changes, productPhotos]);
-  const [hotelId, setHotel] = useState("ams");
-  const [access, setAccess] = useState(review ? "Hotel team" : "Central oversight");
+  const [hotelId, setHotel] = useState(review ? "all" : "ams");
+  const [access, setAccess] = useState("Central oversight");
   const [signedOut, setSignedOut] = useState(false);
   const [filters, setFilters] = useState(() => structuredClone(initialFilters));
   const [selected, setSelected] = useState([]);
@@ -117,7 +149,7 @@ export function WorkspaceProvider({ children, review, openFile, updateProduct })
   const hotelSpaces = getScope(accessibleData, hotelId);
   const hotelSpaceIds = hotelSpaces.map((space) => space.id);
   const hotel = allowedHotels.find((item) => item.id === hotelId);
-  const catalogueProducts = productsForHotel(hotelId);
+  const catalogueProducts = productsForHotel(hotelId).filter((p) => !p.hotelId || allowedHotelIds.includes(p.hotelId));
   const reviewing = Boolean(review && ["ams", "all"].includes(hotelId));
   const totals = aggregate(data, hotelSpaceIds);
   const openIssues = data.issues.filter(
@@ -168,6 +200,22 @@ export function WorkspaceProvider({ children, review, openFile, updateProduct })
     );
   }
   const openSpace = (id) => visit({ page: "space", id, tab: "contents" });
+  function showOnPlan(space) {
+    if (hotelId !== space.hotelId) {
+      if (!allowedHotelIds.includes(space.hotelId)) return;
+      setHotel(space.hotelId);
+      setSelected([]);
+      setScopeIds([]);
+      setFilters(structuredClone(initialFilters));
+    }
+    setView("plan");
+    setSelectMode(false);
+    setFloor(space.floor);
+    setPlanPage(0);
+    setPlanQuery("");
+    setPlanFocus(space.id);
+    visit({ page: "spaces" });
+  }
   function openProduct(id, { allSpaces = false } = {}) {
     const fromCatalogue = route.page === "catalogue" && !allSpaces;
     visit({
@@ -183,14 +231,19 @@ export function WorkspaceProvider({ children, review, openFile, updateProduct })
   }
   const openForm = (action, { productId, spaceIds, issueId } = {}) =>
     visit({ page: "form", action, productId, spaceIds, issueId });
-  function commit(request) {
+  function commit(request, { stay = false } = {}) {
     // applyChange returns a new snapshot only after the entire request passes validation.
     const linked = request.issueId && data.issues.find((i) => i.id === request.issueId);
     const spaceIds = linked ? [linked.spaceId] : request.spaceIds;
     const record = review && spaceIds?.every((id) => id.startsWith("ams-"));
+    if (record && changes.length >= 9999) throw new Error("This inventory has reached its change limit.");
     const change = record ? { ...request, spaceIds, date: hotelDate() } : request;
     setData(applyChange(data, change));
     if (record) setChanges((previous) => [...previous, change]);
+    if (stay) {
+      navigation.setNotice(request.action === "space-edit" ? "Space updated." : "");
+      return;
+    }
     if (request.action === "dismiss") {
       navigation.setNotice("Suggestion removed from this space. The catalogue still holds the specification.");
       return;
@@ -236,8 +289,8 @@ export function WorkspaceProvider({ children, review, openFile, updateProduct })
   const value = {
     ...navigation,
     ...preferences,
-    catalogueProducts, reviewing, review, changes, openFile, openInteriorSheet, updateProduct,
-    hasEdits, markExported,
+    catalogueProducts, reviewing, review, changes, openFile, openInteriorSheet, updateProduct, createProduct,
+    hasEdits, markExported, saving, storageError,
     data,
     hotelId,
     hotel,
@@ -280,6 +333,7 @@ export function WorkspaceProvider({ children, review, openFile, updateProduct })
     catalogueScope,
     switchHotel,
     openSpace,
+    showOnPlan,
     openProduct,
     openForm,
     commit,

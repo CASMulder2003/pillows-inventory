@@ -21,12 +21,9 @@ function readDeviceTheme() {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-// Only a display preference is saved locally; demo inventory and photos are session-only.
 export function usePreferences() {
   const [appearance, setAppearance] = useState(readAppearance);
   const deviceTheme = useSyncExternalStore(subscribeDeviceTheme, readDeviceTheme, () => "light");
-  const [density, setDensity] = useState("Compact");
-  const [accent, setAccent] = useState("Restrained");
   useEffect(() => {
     try {
       localStorage.setItem(key, appearance);
@@ -38,9 +35,5 @@ export function usePreferences() {
     appearance,
     resolvedAppearance: appearance === "system" ? deviceTheme : appearance,
     changeAppearance: setAppearance,
-    density,
-    setDensity,
-    accent,
-    setAccent,
   };
 }

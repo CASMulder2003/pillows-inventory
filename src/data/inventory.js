@@ -1,5 +1,5 @@
 // Shared inventory rules. React components call these functions; no browser state lives here.
-import { products, productsForHotel, loadCatalogue, createInitialData, DEMO_DATE } from "./fixtures.js";
+import { products, productsForHotel, loadCatalogue, sampleCatalogue, createInitialData, hotels, hotelLevels, DEMO_DATE } from "./fixtures.js";
 import { interior, readInterior } from "./interior.js";
 
 // Keep one public model import for screens, while separating sample data from rules.
@@ -16,7 +16,7 @@ export const productById = (id) => products.find((p) => p.id === id);
 // Rebuild edits through the same inventory rules. A failed import must leave
 // the open catalogue intact, including its product and supplier lookups.
 export function openInterior(text) {
-  const previous = interior;
+  const previous = interior, examples = sampleCatalogue();
   const pack = readInterior(text);
   try {
     loadCatalogue(pack);
@@ -29,7 +29,7 @@ export function openInterior(text) {
     }, createInitialData());
     return { data, pack };
   } catch (error) {
-    loadCatalogue(previous);
+    loadCatalogue(previous, examples);
     throw error;
   }
 }
@@ -127,9 +127,64 @@ export function catalogueRows(data, ids, catalogue, showUnplaced) {
   } : []));
 }
 
+export const spaceTypes = ["Guest room", "Corridor", "Public space", "Service", "Outdoor"];
+
+// Keep the plan and all existing references anchored to the space ID.
+function changeSpace(data, request) {
+  const adding = request.action === "space-add";
+  if (!Array.isArray(request.spaceIds) || request.spaceIds.length !== 1) fail("Choose one space.");
+  const [id] = request.spaceIds;
+  const before = spaceById(data, id);
+  const hotelId = adding ? request.hotelId : before?.hotelId;
+  if (!hotels.some((h) => h.id === hotelId)) fail("Choose a hotel.");
+  if (adding && (before || !id.startsWith(hotelId + "-local-") || !/^[a-z0-9-]+$/i.test(id)))
+    fail("Choose a new space identifier.");
+  const unmapped = adding || before.unmapped;
+  const floor = unmapped ? request.floor : before.floor;
+  if (!hotelLevels(hotelId).some((level) => level.id === floor)) fail("Choose a floor.");
+  const clean = (value) => typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  const name = clean(request.name), mapLabel = clean(request.mapLabel);
+  const notes = typeof request.notes === "string" ? request.notes.trim() : "";
+  if (!name || name.length > 80) fail("Enter a space name of up to 80 characters.");
+  if (mapLabel.length > 24 || notes.length > 500) fail("Check the length of the label and notes.");
+  if (!spaceTypes.includes(request.type) && (adding || request.type !== before.type)) fail("Choose a space type.");
+  if ((name !== before?.name || floor !== before?.floor) && data.spaces.some((s) =>
+    s.hotelId === hotelId && s.floor === floor && s.id !== id && clean(s.name).toLowerCase() === name.toLowerCase()))
+    fail("This floor already has a space with that name.");
+  const result = copy(data);
+  const space = adding ? { id, hotelId, unmapped: true, items: {}, finishes: [], verified: null,
+    ...(interior && hotelId === "ams" ? { interiorSheet: "", itemLabels: {} } : {}) } : spaceById(result, id);
+  const details = [];
+  if (adding) {
+    result.spaces.push(space);
+    details.push(name);
+  } else {
+    if (name !== before.name) {
+      space.aliases = unique([...(before.aliases || []), before.name]);
+      details.push(before.name + " → " + name);
+    }
+    if (request.type !== before.type) {
+      space.planType = before.planType || before.type;
+      details.push(before.type + " → " + request.type);
+    }
+    if (floor !== before.floor) details.push("Floor " + before.floor + " → " + floor);
+    if (mapLabel !== (before.mapLabel || "")) details.push(mapLabel ? "Plan label · " + mapLabel : "Plan label cleared");
+    if (notes !== (before.notes || "")) details.push(notes ? "Notes updated" : "Notes cleared");
+    if (!details.length) fail("Make a change before saving.");
+  }
+  Object.assign(space, { name, floor, type: request.type, notes, mapLabel });
+  result.history.unshift({
+    id: nextId(result.history, "change"), spaceId: id, date: request.date || hotelDate(),
+    type: adding ? "Space added" : name !== before.name ? "Space renamed" : "Space updated",
+    note: details.join(" · "), reason: "Space details", actor: hotelId === "ams" ? "Hotel team" : "Demo user",
+  });
+  return result;
+}
+
 // Validate every affected space before changing a cloned snapshot. Callers can
 // display validation errors without leaving a batch update partially applied.
 export function applyChange(data, request) {
+  if (request.action === "space-add" || request.action === "space-edit") return changeSpace(data, request);
   const {
     action,
     productId,
@@ -147,6 +202,7 @@ export function applyChange(data, request) {
     "resolve",
     "finish",
     "finish-add",
+    "finish-remove",
     "dismiss",
   ];
   if (!supported.includes(action)) fail("Choose a supported action.");
@@ -191,23 +247,25 @@ export function applyChange(data, request) {
       actor: "Hotel team", note: "Not present in this space.", qty: null });
     return result;
   }
-  if (action === "finish" || action === "finish-add") {
-    const adding = action === "finish-add";
+  if (["finish", "finish-add", "finish-remove"].includes(action)) {
+    const adding = action === "finish-add", removing = action === "finish-remove";
     if (!Array.isArray(request.spaceIds) || request.spaceIds.length !== 1)
       fail("Choose exactly one space for a finish record.");
     if (product.kind !== "finish")
       fail("Choose a paint or finish specification.");
     const s = targets[0],
       applied = adding ? null : s.finishes.find((f) => f.id === request.finishId),
-      area = request.area,
-      surface = typeof request.surface === "string"
-        ? request.surface.trim().replace(/\s+/g, " ") : "";
+      area = removing ? null : request.area,
+      surface = removing || request.surface === undefined ? applied?.surface :
+        typeof request.surface === "string" ? request.surface.trim().replace(/\s+/g, " ") : "";
     if (!adding && !applied) fail("Choose an existing applied finish.");
-    if (adding) {
+    if (removing && applied.productId !== product.id) fail("Choose the original finish.");
+    if (adding || surface !== applied.surface) {
       if (!surface || surface.length > 80)
         fail("Name the surface using 1 to 80 characters.");
       // Distinct surfaces can share paint; a duplicate surface would double-count it.
-      if (s.finishes.some((f) => f.surface.trim().replace(/\s+/g, " ").toLowerCase() === surface.toLowerCase()))
+      if (s.finishes.some((f) => f.id !== applied?.id &&
+        f.surface.trim().replace(/\s+/g, " ").toLowerCase() === surface.toLowerCase()))
         fail("This surface is already recorded. Edit its existing finish instead.");
     }
     if (
@@ -222,7 +280,7 @@ export function applyChange(data, request) {
       (f) => applied && f.id !== applied.id && f.productId === applied.productId,
     );
     if (
-      !adding && applied.productId !== product.id &&
+      !adding && (removing || applied.productId !== product.id) &&
       !retainsOld &&
       data.issues.some(
         (i) =>
@@ -238,8 +296,10 @@ export function applyChange(data, request) {
       finishes = spaceById(result, s.id).finishes,
       finishId = adding ? nextId(finishes, "finish") : applied.id;
     if (adding) finishes.push({ id: finishId, surface, productId: product.id, area });
+    else if (removing) finishes.splice(finishes.findIndex((f) => f.id === finishId), 1);
     else {
       const updated = finishes.find((f) => f.id === finishId);
+      updated.surface = surface;
       updated.productId = product.id;
       updated.area = area;
       delete updated.provisional;
@@ -249,14 +309,14 @@ export function applyChange(data, request) {
       spaceId: s.id,
       productId: applied?.productId || product.id,
       previousProductId: applied?.productId || null,
-      newProductId: product.id,
-      replacementId: product.id,
+      newProductId: removing ? null : product.id,
+      replacementId: removing ? null : product.id,
       finishId,
-      surface: applied?.surface || surface,
+      surface: applied && applied.surface !== surface ? applied.surface + " → " + surface : surface,
       previousArea: applied?.area ?? null,
       area,
       qty: null,
-      type: adding ? "Finish added" : applied.provisional ? "Finish confirmed" : "Finish updated",
+      type: removing ? "Finish removed" : adding ? "Finish added" : applied.provisional ? "Finish confirmed" : "Finish updated",
       reason: reason || (adding ? "Inventory update" : "Finish specification update"),
       note: note.trim(),
       photoIds: [...photoIds],
@@ -355,7 +415,7 @@ export function applyChange(data, request) {
     const s = spaceById(result, original.id);
     if (action === "report") {
       result.issues.push({
-        id: product.hotelId
+        id: product.hotelId === "ams"
           ? nextId(result.issues.filter((i) => i.spaceId.startsWith("ams-")), "ams-issue")
           : nextId(result.issues, "issue"),
         spaceId: s.id,

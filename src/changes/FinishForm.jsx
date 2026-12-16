@@ -5,6 +5,7 @@ import { Button, Field, Heading } from "../components/ui.jsx";
 import { PhotoEditor } from "../media/Media.jsx";
 import { levelName } from "../app/selectors.js";
 import { useWorkspace } from "../app/WorkspaceContext.jsx";
+import { useNewSpecification } from "./SpecificationForm.jsx";
 
 // Add or edit one applied surface; an unknown area stays null.
 export function FinishForm() {
@@ -13,7 +14,7 @@ export function FinishForm() {
     finish = space.finishes.find((f) => f.id === route.finishId),
     adding = !route.finishId,
     choices = productsForHotel(space.hotelId).filter((p) => p.kind === "finish");
-  const [productId, setProduct] = useState(finish?.productId || ("interiorSheet" in space ? "" : choices[0]?.id)),
+  const [productId, setProduct] = useState(finish?.productId || route.productId || ""),
     [surface, setSurface] = useState(finish?.surface || ""),
     [area, setArea] = useState(finish?.area ?? ""),
     [note, setNote] = useState(""),
@@ -22,14 +23,22 @@ export function FinishForm() {
     [photoBusy, setPhotoBusy] = useState(false);
   const old = finish && productById(finish.productId),
     chosen = productById(productId);
-  function save() {
+  function chooseFinish(id) {
+    setProduct(id);
+    setError("");
+  }
+  const newFinish = useNewSpecification(space.hotelId, "finish", chooseFinish);
+  function save(removing = false) {
+    if (removing) {
+      if (!window.confirm(`Remove ${finish.surface} from ${space.name}? The specification will stay in the catalogue.`)) return;
+    } else if (!chosen) return;
     try {
       commit({
-        action: adding ? "finish-add" : "finish",
+        action: removing ? "finish-remove" : adding ? "finish-add" : "finish",
         spaceIds: [space.id],
         finishId: finish?.id,
         surface,
-        productId,
+        productId: removing ? finish.productId : productId,
         area: area === "" ? null : Number(area),
         note,
         photoIds,
@@ -47,20 +56,19 @@ export function FinishForm() {
         />
       }
       <form className="pw-form" onSubmit={(e) => { e.preventDefault(); if (!photoBusy) save(); }}>
-        {adding && (
-          <Field label="Surface">
-            <input
-              aria-label="Surface name"
-              value={surface}
-              onChange={(e) => setSurface(e.target.value)}
-              placeholder="For example, main walls, ceiling or door frames"
-              maxLength="80"
-              required
-            />
-          </Field>
-        )}
+        <Field label="Surface">
+          <input
+            aria-label="Surface name"
+            value={surface}
+            onChange={(e) => setSurface(e.target.value)}
+            placeholder="For example, main walls, ceiling or door frames"
+            maxLength="80"
+            required
+          />
+        </Field>
         <ProductPicker title="Paint / finish specification" label="Applied paint"
-          choices={choices} value={productId} onChange={setProduct} />
+          choices={choices} value={productId} onChange={chooseFinish}
+          onCreate={newFinish.start} createLabel="+ New finish" />
         <Field label="Recorded surface area (m², optional)">
           <input
             aria-label="Surface area"
@@ -107,12 +115,15 @@ export function FinishForm() {
           </div>
         )}
         <div className="pw-actions">
-          <Button primary type="submit" disabled={photoBusy}>
+          <Button primary type="submit" disabled={photoBusy || !chosen || !surface.trim()}>
             {adding ? "Add finish" : finish.provisional ? "Confirm finish" : "Save finish"}
           </Button>
           <Button onClick={back}>Cancel</Button>
+          {!adding && !finish.provisional &&
+            <Button quiet disabled={photoBusy} onClick={() => save(true)}>Remove surface</Button>}
         </div>
       </form>
+      {newFinish.dialog}
     </>
   );
 }

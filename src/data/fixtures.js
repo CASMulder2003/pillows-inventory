@@ -1,7 +1,7 @@
 import { amsterdamLevels, createAmsterdamSpaces } from "./amsterdam.js";
 import { interior, populateSpaces, setInterior } from "./interior.js";
 
-// The public demo pairs Amsterdam drawings with examples. A private file can replace its inventory.
+// The collection combines the unlocked Amsterdam inventory with four sample hotels.
 // This module has no UI or inventory-rule imports; replace fixtures with API data later.
 // The fixed date makes the demo history and tests reproducible.
 export const DEMO_DATE = "2026-11-05";
@@ -315,15 +315,46 @@ const sampleProducts = [
 
 export let suppliers = sampleSuppliers;
 export let products = sampleProducts;
-export function loadCatalogue(pack) {
+export function loadCatalogue(pack, examples = {}) {
   setInterior(pack);
-  suppliers = pack ? [...pack.suppliers, ...sampleSuppliers] : sampleSuppliers;
-  products = pack ? [...pack.products, ...sampleProducts] : sampleProducts;
+  suppliers = [...(pack?.suppliers || []), ...(examples.suppliers || sampleSuppliers)];
+  products = [...(pack?.products || []), ...(examples.products || sampleProducts)];
 }
 
 export function productsForHotel(hotelId) {
-  if (!interior || hotelId === "all") return products;
-  return hotelId === "ams" ? interior.products : sampleProducts;
+  if (hotelId === "all") return products;
+  if (interior && hotelId === "ams") return interior.products;
+  return products.filter((p) => !p.hotelId || p.hotelId === hotelId);
+}
+export function sampleCatalogue() {
+  const sample = (record) => record.hotelId !== "ams";
+  return { products: products.filter(sample), suppliers: suppliers.filter(sample) };
+}
+
+// Keep staff entries scoped to their hotel. Demo additions live only in memory.
+export function saveSpecification(product, newSupplierName) {
+  const { hotelId } = product;
+  if (!hotels.some((h) => h.id === hotelId))
+    throw new Error("Choose a single hotel first.");
+  const real = interior && hotelId === "ams";
+  const examples = sampleCatalogue();
+  const catalogue = real ? interior : examples;
+  const updated = { ...catalogue };
+  if (newSupplierName) {
+    const supplier = { hotelId, id: hotelId + "-supplier-" + crypto.randomUUID(), name: newSupplierName };
+    updated.suppliers = [...catalogue.suppliers, supplier];
+    product = { ...product, supplierId: supplier.id };
+  }
+  if (product.supplierId && !updated.suppliers.some((s) => s.id === product.supplierId && (!s.hotelId || s.hotelId === hotelId)))
+    throw new Error("Choose a supplier for this hotel.");
+  const existing = catalogue.products.find((p) => p.id === product.id);
+  if (existing && (existing.hotelId !== hotelId || existing.kind !== product.kind))
+    throw new Error("The hotel and item type cannot be changed.");
+  updated.products = existing
+    ? catalogue.products.map((p) => p === existing ? product : p)
+    : [...catalogue.products, product];
+  loadCatalogue(real ? updated : interior, real ? examples : updated);
+  return real ? updated : null;
 }
 
 // Return fresh objects for each session or test so one change cannot leak into another.
@@ -604,5 +635,6 @@ export function createInitialData() {
   if (!interior) return { spaces, issues, history };
   populateSpaces(spaces.filter((s) => s.hotelId === "ams"), interior);
   const otherHotel = (record) => !record.spaceId.startsWith("ams-");
+  issues.find(otherHotel).photoIds = ["sample-damage"];
   return { spaces, issues: issues.filter(otherHotel), history: history.filter(otherHotel) };
 }
