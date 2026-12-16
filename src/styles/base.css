@@ -628,25 +628,12 @@
 #pillows-workspace .pw-settings-section .pw-appearance legend {
   font: 600 24px/1.2 "Canela Web", "Cormorant Garamond", Georgia, serif;
 }
-#pillows-workspace .pw-profile-name,
 #pillows-workspace .pw-sign-in-option {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 16px 0;
 }
-#pillows-workspace .pw-profile-name > span {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--pw-selected);
-  font: 600 22px/1 "Cormorant Garamond", Georgia, serif;
-}
-#pillows-workspace .pw-profile-name strong { font-size: 16px; }
-#pillows-workspace .pw-profile-name small,
 #pillows-workspace .pw-sign-in-option small { display: block; margin-top: 2px; }
 #pillows-workspace .pw-profile-details { margin: 0; }
 #pillows-workspace .pw-profile-details > div {
@@ -847,7 +834,6 @@
 #pillows-workspace .pw-access form input[type="password"],
 #pillows-workspace .pw-access form button:not(.link) { min-height: 46px; font-size: 16px; }
 #pillows-workspace .pw-access form input[hidden] { display: none; }
-#pillows-workspace .pw-access .pw-actions button { width: 100%; }
 @media (max-width: 700px) {
   #pillows-workspace .pw-access-panel { grid-template-columns: 1fr; max-width: 440px; }
   #pillows-workspace .pw-access-plan { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; }

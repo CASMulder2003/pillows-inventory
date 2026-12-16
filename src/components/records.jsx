@@ -169,7 +169,7 @@ export function HistoryTable({ rows }) {
         "Change",
         "Space",
         {
-          label: "Reason / recorded by",
+          label: "Reason",
           className: "optional",
         },
       ]}
@@ -205,13 +205,6 @@ export function HistoryTable({ rows }) {
           </td>
           <td className="optional">
             {e.reason}
-            <small
-              style={{
-                display: "block",
-              }}
-            >
-              {e.actor}
-            </small>
           </td>
         </tr>
       ))}

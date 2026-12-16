@@ -37,13 +37,13 @@ The hotel team should confirm current boundaries, uses and operational names aga
 
 ## Amsterdam inventory review
 
-Open the collection with the existing Amsterdam code, its text file or an exported copy. The browser decrypts the published inventory locally. The collection opens with all five hotels. Amsterdam uses the supplied records. Ghent, Brussels, Zwolle and Deventer have temporary sample records and issues. Only Amsterdam edits are included in local drafts and downloads. A portable review HTML file opens directly in a browser. The reader reads only the JSON from imported files. The Excel workbook requires separate, private preparation.
+Enter the inventory access code to open the collection. Files cannot be used to sign in. The browser decrypts the published inventory locally. The collection opens with all five hotels. Amsterdam uses the supplied records. Ghent, Brussels, Zwolle and Deventer have temporary sample records and issues. Only Amsterdam edits are included in local drafts and downloads. A portable review HTML file opens directly in a browser. The reader reads only the JSON from imported files. The Excel workbook requires separate, private preparation.
 
 An Amsterdam file replaces the sample catalogue, counts, issues and history for that hotel. A suggested object has a null quantity until counted. A provisional finish needs confirmation. Drawing area is separate from painted surface area. The whole hotel catalogue includes unplaced specifications. Floor and selection totals include only linked records. Use the Interior list filter to see source groups and open a specification for its worksheet row references.
 
 When the published inventory is opened with a code, edits are saved in encrypted browser storage on that device. The code is required again after logout or reload. The draft belongs to that browser profile and encrypted inventory version. A second tab cannot overwrite a newer draft. Anyone using the same profile and code can see its changes.
 
-Use **Settings → Save a copy** before clearing site data, switching browser or replacing the published inventory. The standalone app saves another HTML file. The hosted app saves JSON for reopening in Settings. Both downloads contain unencrypted private data, photos and edit history. Keep them outside this public repository and share them only with authorised reviewers. Imported files and standalone copies require manual saving. They never overwrite the hosted draft.
+Use **Settings → Save a copy** before clearing site data, switching browser or replacing the published inventory. The standalone app saves another HTML file. The hosted app saves JSON for restoring in Settings after entering the code. Both downloads contain unencrypted private data, photos and edit history. Keep them outside this public repository and share them only with authorised reviewers. Imported files and standalone copies require manual saving. They never overwrite the hosted draft.
 
 ## Editing
 

@@ -7,11 +7,13 @@ import { reviewJSON } from "../data/interior.js";
 
 // Keep the catalogue portable during the pilot. Only Amsterdam records and
 // their referenced images are carried forward. No file is sent to a server.
-export function ReviewFiles({ compact = false, disabled = false }) {
+export function ReviewFiles({ compact = false }) {
   const { review, changes, openFile, hasEdits, markExported } = useWorkspace();
   const { photos, productPhotos } = useMedia();
   const [message, setMessage] = useState("");
   const picker = useRef(null);
+  // A backup may only be restored after the catalogue has been unlocked.
+  if (!review) return null;
   async function open(e) {
     const file = e.target.files[0];
     e.target.value = "";
@@ -50,10 +52,10 @@ export function ReviewFiles({ compact = false, disabled = false }) {
   }
   return (
     <div className="pw-actions">
-      {review && <Button onClick={save}>Save a copy</Button>}
+      <Button onClick={save}>Save a copy</Button>
       {!compact && <>
         <input ref={picker} hidden type="file" accept=".json,.html" aria-label="Amsterdam inventory file" onChange={open} />
-        <Button disabled={disabled} onClick={() => picker.current.click()}>Open inventory file</Button>
+        <Button onClick={() => picker.current.click()}>Restore a copy</Button>
       </>}
       {message && <small role="alert">{message}</small>}
     </div>

@@ -47,19 +47,15 @@ export function Account() {
   const { access, allowedHotels } = useWorkspace();
   return (
     <>
-      <Heading title="Account" subtitle="Sample profile · Sign-in options are for preview only." />
+      <Heading title="Account" subtitle="Sign-in options are for preview only." />
       <div className="pw-settings-grid">
         <section className="pw-settings-section">
           <div className="pw-sectionbar">
-            <h2>Personal details</h2>
+            <h2>Account details</h2>
             <Button disabled>Edit details</Button>
           </div>
-          <div className="pw-profile-name">
-            <span aria-hidden="true">AV</span>
-            <div><strong>Alex Vermeer</strong><small>Hotel operations</small></div>
-          </div>
           <dl className="pw-profile-details">
-            <div><dt>Email address</dt><dd>alex.vermeer@example.com</dd></div>
+            <div><dt>Email address</dt><dd className="pw-muted">Not set</dd></div>
             <div><dt>Access profile</dt><dd>{access}</dd></div>
             <div><dt>Hotels</dt><dd>{allowedHotels.map((hotel) => hotel.name).join(", ")}</dd></div>
           </dl>

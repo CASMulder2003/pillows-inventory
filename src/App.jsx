@@ -79,12 +79,15 @@ function Workspace() {
 // App only assembles providers and the current screen. Feature code lives in its own module.
 export default function App() {
   const [review, setReview] = useState(() => {
+    // Only private offline copies can bootstrap from embedded data.
+    if (window.location.protocol !== "file:") return null;
     const embedded = document.getElementById("interior-data");
     return embedded ? openInterior(embedded.textContent) : null;
   });
   const pack = review?.pack;
   const [, refreshDemo] = useState(0);
   function openFile(text, session) {
+    if (!review && !session) throw new Error("Enter the inventory access code first.");
     const next = openInterior(text);
     setReview({ ...next, session, revision: (review?.revision || 0) + 1 });
   }
